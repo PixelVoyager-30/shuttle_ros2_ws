@@ -8,7 +8,7 @@
  * - GET_ZONE_INDEX   : 获取当前区域索引 (CurrentZoneIndex:N)
  * - SWITCH_ZONE:<id> : 切换区域索引 (SetZoneIndex SUCCESS/FAILED)
  *
- * 服务端端口: ov_v=14966 (前), ov_v_1=14967 (后)
+ * 服务端端口（当前测试车双相机环境）: ov_v=14966 (右), ov_v_1=14967 (后)
  */
 
 #include <stdio.h>
@@ -46,7 +46,7 @@
 #define RESP_SWITCH_SUCCESS     "SetZoneIndex SUCCESS"
 
 // 超时配置
-#define UDP_RECV_TIMEOUT_SEC    3       // UDP接收超时(秒)
+#define UDP_RECV_TIMEOUT_SEC    5       // UDP接收超时(秒)
 #define UDP_REQUEST_INTERVAL_US 10000   // 请求间隔(微秒) - 10ms
 #define UDP_CMD_TIMEOUT_SEC     2       // 命令超时(秒) - 用于切换/查询
 
@@ -331,16 +331,24 @@ static int Udp_Request_And_Receive(int sock_fd, distance_data_t *data) {
 		return -1;
 	}
 
-	// 根据方向选择端口
+	// 根据方向选择端口（当前对齐测试车双相机环境：仅后避障 14967 与右避障 14966）
 	int port;
 	if (avoid_obstacle.dir == TF_front) {
-		port = UDP_PORT_FRONT;  
+		// 测试车无前避障相机，直接跳过（四相机环境恢复: port = UDP_PORT_FRONT;）
+		return 0;
 	} else if (avoid_obstacle.dir == TF_back) {
-		port = UDP_PORT_BACK;   // 14967
+		if (FlashInfo.ZCollision_mode == 0) {
+			return 0;
+		}
+		port = UDP_PORT_BACK;   // 14967 (ov_v_1)
 	} else if (avoid_obstacle.dir == TF_left_F) {
-		port = UDP_PORT_LEFT;  
+		// 测试车无左避障相机，直接跳过（四相机环境恢复: port = UDP_PORT_LEFT;）
+		return 0;
 	} else if (avoid_obstacle.dir == TF_right_F) {
-		port = UDP_PORT_RIGHT;  // 14966
+		if (FlashInfo.HCollision_mode == 0) {
+			return 0;
+		}
+		port = UDP_PORT_RIGHT;  // 14966 (ov_v)
 	} else {
 		return 0;
 	}
@@ -348,40 +356,44 @@ static int Udp_Request_And_Receive(int sock_fd, distance_data_t *data) {
 	int ret = Udp_Send_And_Recv(sock_fd, port, REQUEST_MSG, buffer, BUFFER_SIZE);
 	if (ret < 0) 
 	{
-		Err_radar_comm_timeout = 1;
-		if(port == UDP_PORT_FRONT)
-		{
-			RamData.front_camera_error = 1;
-			LOG_ERROR("前避障相机通信超时");
-		}else if(port == UDP_PORT_BACK)
-		{
-			RamData.back_camera_error = 1;
-			LOG_ERROR("后避障相机通信超时");
-		}else if (port == UDP_PORT_LEFT)
-		{
-			RamData.left_camera_error = 1;
-			LOG_ERROR("左避障相机通信超时");
-		}else if (port == UDP_PORT_RIGHT)
-		{
-			RamData.right_camera_error = 1;
-			LOG_ERROR("右避障相机通信超时");
+		int vehicle_is_running;
+
+		// 无有效响应时禁止解析buffer；仅车辆执行中上报雷达通信超时，对齐 shuttle-本地任务
+		memset(data, 0, sizeof(*data));
+		pthread_mutex_lock(&RamData_mutex);
+		vehicle_is_running = (RamData.run_begin != order_stop);
+		if (vehicle_is_running) {
+			Err_radar_comm_timeout = 1;
+			RamData.err_total = 1;
 		}
-		
+		if (port == UDP_PORT_BACK) {
+			RamData.back_camera_error = 1;
+		} else if (port == UDP_PORT_RIGHT) {
+			RamData.right_camera_error = 1;
+		}
+		/* 四相机现场车故障位（后续恢复）：
+		if (port == UDP_PORT_FRONT) {
+			RamData.front_camera_error = 1;
+		} else if (port == UDP_PORT_LEFT) {
+			RamData.left_camera_error = 1;
+		}
+		*/
+		pthread_mutex_unlock(&RamData_mutex);
+		if (port == UDP_PORT_BACK) {
+			LOG_ERROR("后避障相机通信超时(port=%d)", port);
+		} else if (port == UDP_PORT_RIGHT) {
+			LOG_ERROR("右避障相机通信超时(port=%d)", port);
+		}
 		return -1;
 	}
-	if(port == UDP_PORT_FRONT)
-	{
-		RamData.front_camera_error = 0;
-	}else if (port == UDP_PORT_BACK)
-	{
+
+	pthread_mutex_lock(&RamData_mutex);
+	if (port == UDP_PORT_BACK) {
 		RamData.back_camera_error = 0;
-	}else if (port == UDP_PORT_LEFT)
-	{
-		RamData.left_camera_error = 0;
-	}else if (port == UDP_PORT_RIGHT)
-	{
+	} else if (port == UDP_PORT_RIGHT) {
 		RamData.right_camera_error = 0;
 	}
+	pthread_mutex_unlock(&RamData_mutex);
 
 	Parse_Json_Boxes(buffer, data);
 	return 0;
@@ -412,13 +424,17 @@ static void *Distance_Thread_Func(void *arg) {
 			continue;
 		}
 
-		distance_data_t temp_data;
+		distance_data_t temp_data = {0};
+		int request_result = Udp_Request_And_Receive(g_udp_socket_fd, &temp_data);
 
-		if (Udp_Request_And_Receive(g_udp_socket_fd, &temp_data) == 0) {
-			pthread_mutex_lock(&distance_mutex);
+		pthread_mutex_lock(&distance_mutex);
+		if (request_result == 0) {
 			g_data = temp_data;
-			pthread_mutex_unlock(&distance_mutex);
+		} else {
+			// 通信失败后清除旧距离，避免继续使用上一次有效数据
+			memset(&g_data, 0, sizeof(g_data));
 		}
+		pthread_mutex_unlock(&distance_mutex);
 
 		usleep(UDP_REQUEST_INTERVAL_US);
 	}
@@ -499,8 +515,9 @@ static int Send_Command_To_Port(int port, const char *request,
 static int Switch_Zone(int zone, int port) {
 	char request[32];
 	char response[BUFFER_SIZE];
-	int ret1, ret2;
-	if(port != UDP_PORT_BACK && port != UDP_PORT_FRONT && port != UDP_PORT_LEFT && port != UDP_PORT_RIGHT) 
+	int ret2;
+	/* 双相机测试车仅启用后避障(14967)与右避障(14966)；四相机环境恢复 UDP_PORT_FRONT/UDP_PORT_LEFT 校验 */
+	if (port != UDP_PORT_BACK && port != UDP_PORT_RIGHT) 
 	{
 		LOG_ERROR("[Invalid port (port=%d)\n", port);
 		return -1;
@@ -520,7 +537,7 @@ static int Switch_Zone(int zone, int port) {
 		LOG_ERROR("[Switch failed (no response): port=%d\n", port);
 	}
 
-	return (ret1 == 0 || ret2 == 0) ? 0 : -1;
+	return (ret2 == 0) ? 0 : -1;
 }
 
 int Switch_To_Zone1(int port) {

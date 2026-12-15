@@ -26,7 +26,8 @@ typedef struct
     unsigned char ExPowerDetect;     // 外部电源检测
 }IO_rec_data_t;
 
-#define SERIAL_4853_DEV          "/dev/ttyXRUSB2" // 4853_UART串口设备路径
+// 测试车 IO 板接 /dev/ttyXRUSB1；盛央现场车改回 "/dev/ttyXRUSB2"
+#define SERIAL_4853_DEV          "/dev/ttyXRUSB1" // 测试车 IO 串口设备路径（现场车为 "/dev/ttyXRUSB2"）
 
 
 /**

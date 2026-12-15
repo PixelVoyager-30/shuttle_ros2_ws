@@ -853,6 +853,7 @@ unsigned char stop_state;
 void err_urgency_check(void)  //手动状态下检查电源
 {
 
+    /* 当前测试车与 shuttle-本地任务 对齐，暂不启用 IO 外部急停电平检测（盛央现场车接常闭急停时恢复）：
     if(g_IO.EmergStop == 0) //外部急停按下
     {
         stop_state = 1;
@@ -864,6 +865,7 @@ void err_urgency_check(void)  //手动状态下检查电源
         stop_state = 0;
         // clear_action();
     }
+    */
 
 
     if(g_web_data.stop == 1 ) //网页急停

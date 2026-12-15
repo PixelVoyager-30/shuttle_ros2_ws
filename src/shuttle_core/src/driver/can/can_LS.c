@@ -258,13 +258,13 @@ unsigned char LS_ClearCount(unsigned short id) //反馈位置清零
     }	
     usleep(2000);              
     
-    //行走驱动器新固件清零
-    // CANsend.buf[0]=0x23;   
-    // CANsend.buf[1]=0x10;
-    // CANsend.buf[2]=0x26; //雷赛
-    CANsend.buf[0]=0x2B;   
-    CANsend.buf[1]=0x10;	
-	CANsend.buf[2]=0x25; 	//儒竞
+    //行走驱动器新固件清零（测试车使用雷赛；盛央现场车使用儒竞时切换下方注释）
+    CANsend.buf[0]=0x23;   
+    CANsend.buf[1]=0x10;
+    CANsend.buf[2]=0x26; //雷赛
+    // CANsend.buf[0]=0x2B;   
+    // CANsend.buf[1]=0x10;	
+    // CANsend.buf[2]=0x25; 	//儒竞
     CANsend.buf[3]=0x00;
     CANsend.buf[4]=0x01;
     CANsend.buf[5]=0x00; 

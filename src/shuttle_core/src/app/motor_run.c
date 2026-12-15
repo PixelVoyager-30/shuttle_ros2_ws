@@ -2969,10 +2969,28 @@ static unsigned char check_start_id()
 
 
 
+/*
+ * 后避障命令失败时停止当前纵向任务并置雷达通信错误，避免无限重试或绕过避障。
+ * 本函数只处理本次任务的安全停止，错误位由网页复位流程统一清除（对齐 shuttle-本地任务）。
+ */
+static void StopZTaskForRadarFailure(const char* reason)
+{
+	(void)reason;
+
+	pthread_mutex_lock(&RamData_mutex);
+	Err_radar_comm_timeout = 1;
+	RamData.err_total = 1;
+	RamData.taskResult = 0x03;
+	pthread_mutex_unlock(&RamData_mutex);
+	motor_run.run_begin = order_stop;
+	Motor_RunZ_stop();
+	LOG_ERROR("[motor_run] %s，纵向任务已停止", reason);
+}
+
 void Run_AllMotor(void)
 {
 	unsigned char ElevatorRet = 0;
-	unsigned char camera_index = 0;
+	int camera_index = 0;
 	float h_run_s_commd = 0;
 	float z_run_s_commd = 0;
 
@@ -3011,86 +3029,105 @@ void Run_AllMotor(void)
 			scan.encode_check_state = 0;
 			avoid_obstacle.first_run_flag = 0;
  
-			if(FlashInfo.ZCollision_mode == 1)
-			{
-				if(RamData.z_run_s_commd>=0){ //雷达方向-前
+			if(RamData.z_run_s_commd>=0){ //雷达方向-前
 	#if CHANGE_FRONT_BACK_DIR  
-					avoid_obstacle.dir = TF_back;
-					Run.run_dir_order = 2;                         
+				avoid_obstacle.dir = TF_back;
+				Run.run_dir_order = 2;                         
 	#else
-					avoid_obstacle.dir = TF_front;
-					// Run.run_dir_order = 1;                 
-					
+				avoid_obstacle.dir = TF_front;
+				// Run.run_dir_order = 1;                 
+				
 	#endif         	
-					camera_index = Get_Zone_Index(UDP_PORT_FRONT);//获取前避障索引
+				/* 当前测试车仅安装后向(ov_v_1=14967)与右向(ov_v=14966)双相机，前向无避障相机；
+				 * 后续切回四相机现场车时恢复前避障区域切换：
+				if(FlashInfo.ZCollision_mode == 1)
+				{
+					camera_index = Get_Zone_Index(UDP_PORT_FRONT);
 					LOG_DEBUG("避障索引: %d\n", camera_index);
-					//无货
-					if((FlashInfo.flex_s_omore == 0 && RamData.hasrack!=1) ||\
-					(FlashInfo.flex_s_omore == 1 && (g_IO.Back_thing != postion_touch_on&&g_IO.Front_thing != postion_touch_on))   
-					)
+					if((FlashInfo.flex_s_omore == 0 && RamData.hasrack!=1) ||
+					   (FlashInfo.flex_s_omore == 1 && (g_IO.Back_thing != postion_touch_on && g_IO.Front_thing != postion_touch_on)))
 					{
 						if(camera_index != 1)
 						{
 							Pause_Udp_Request();
-							sleep(0.1);
-							Switch_To_Zone1(UDP_PORT_FRONT);	
-							sleep(0.1);	
-							Resume_Udp_Request();						
+							usleep(100000);
+							Switch_To_Zone1(UDP_PORT_FRONT);
+							usleep(100000);
+							Resume_Udp_Request();
 							break;
 						}
-					}else //有货，索引用2
+					}else
 					{
 						if(camera_index != 2)
 						{
 							Pause_Udp_Request();
-							sleep(0.1);
-							Switch_To_Zone2(UDP_PORT_FRONT);	
-							sleep(0.1);	
-							Resume_Udp_Request();						
+							usleep(100000);
+							Switch_To_Zone2(UDP_PORT_FRONT);
+							usleep(100000);
+							Resume_Udp_Request();
 							break;
 						}
 					}
-					
-				}else{ 					//雷达方向-后
-					
+				}
+				*/
+			}else{ 					//雷达方向-后
+				
 	#if CHANGE_FRONT_BACK_DIR  
-					avoid_obstacle.dir = TF_front;
-					Run.run_dir_order = 1;                         
+				avoid_obstacle.dir = TF_front;
+				Run.run_dir_order = 1;                         
 	#else
-					avoid_obstacle.dir = TF_back;
-					// Run.run_dir_order = 2;                 
-					
+				avoid_obstacle.dir = TF_back;
+				// Run.run_dir_order = 2;                 
+				
 	#endif     
 
-					camera_index = Get_Zone_Index(UDP_PORT_BACK);//获取前避障索引
+				if(FlashInfo.ZCollision_mode == 1)
+				{
+					camera_index = Get_Zone_Index(UDP_PORT_BACK);//获取后避障索引
 					LOG_DEBUG("避障索引: %d\n", camera_index);
+					if(camera_index < 0)
+					{
+						// 后避障服务不可用时禁止进入纵向行走，避免无限重试或绕过避障
+						StopZTaskForRadarFailure("后避障服务无响应(port=14967)");
+						break;
+					}
 					if((FlashInfo.flex_s_omore == 0 && RamData.hasrack!=1) ||\
 					(FlashInfo.flex_s_omore == 1 && (g_IO.Back_thing != postion_touch_on&&g_IO.Front_thing != postion_touch_on))   
 					)              				
 					{
 						if(camera_index != 1)
 						{
+							int switch_result;
 							Pause_Udp_Request();
-							sleep(0.1);
-							Switch_To_Zone1(UDP_PORT_BACK);	
-							sleep(0.1);	
-							Resume_Udp_Request();						
+							usleep(100000);
+							switch_result = Switch_To_Zone1(UDP_PORT_BACK);
+							usleep(100000);
+							Resume_Udp_Request();
+							if(switch_result != 0)
+							{
+								StopZTaskForRadarFailure("后避障区域切换失败(zone=1)");
+							}
 							break;
 						}
 					}else //有货，索引用2
 					{
 						if(camera_index != 2)
 						{
+							int switch_result;
 							Pause_Udp_Request();
-							sleep(0.1);
-							Switch_To_Zone2(UDP_PORT_BACK);	
-							sleep(0.1);	
-							Resume_Udp_Request();						
+							usleep(100000);
+							switch_result = Switch_To_Zone2(UDP_PORT_BACK);
+							usleep(100000);
+							Resume_Udp_Request();
+							if(switch_result != 0)
+							{
+								StopZTaskForRadarFailure("后避障区域切换失败(zone=2)");
+							}
 							break;
 						}
 					}
+				}
 
-				}	
 			}					            
             
             
@@ -3243,13 +3280,20 @@ void Run_AllMotor(void)
                                  
  			if(FlashInfo.ZCollision_mode == 1)
  			{ 
-				if(avoid_obstacle_run() == 0)
+				// 当前测试车仅后向(z_run_s_commd < 0)安装避障相机；切回四相机环境时去掉方向限制
+				if(RamData.z_run_s_commd < 0)
 				{
-					avoid_obstacle.Zrun_temp_old = RamData.Zrun_s_commd_record;
-//					if(avoid_obstacle.obstacle_state != 0) 
-						CANsend.flag = 0;
+					if(avoid_obstacle_run() == 0)
+					{
+						avoid_obstacle.Zrun_temp_old = RamData.Zrun_s_commd_record;
+//						if(avoid_obstacle.obstacle_state != 0) 
+							CANsend.flag = 0;
+						motor_run_Z();
+						avoid_obstacle.first_run_flag = 1;
+					}
+				}else
+				{
 					motor_run_Z();
-					avoid_obstacle.first_run_flag = 1;
 				}
                 
  			}else
@@ -3357,17 +3401,24 @@ void Run_AllMotor(void)
             }
 			RamData.taskResult = 1;
 
-			if(FlashInfo.HCollision_mode == 1) //开避障
-			{       
-				if(avoid_obstacle_run() == 0)
+			// 当前测试车仅右向(h_run_s_commd > 0)安装避障相机；切回四相机环境时去掉方向限制
+			if(RamData.h_run_s_commd > 0)
+			{
+				if(FlashInfo.HCollision_mode == 1) //开避障
+				{       
+					if(avoid_obstacle_run() == 0)
+					{
+						avoid_obstacle.Zrun_temp_old = RamData.Hrun_s_commd_record;
+//						if(avoid_obstacle.obstacle_state != 0) 
+							CANsend.flag = 0;
+						motor_run_H();
+						avoid_obstacle.first_run_flag = 1;
+					}
+				}else                              //不开避障
 				{
-					avoid_obstacle.Zrun_temp_old = RamData.Hrun_s_commd_record;
-//					if(avoid_obstacle.obstacle_state != 0) 
-						CANsend.flag = 0;
 					motor_run_H();
-					avoid_obstacle.first_run_flag = 1;
 				}
-			}else                              //不开避障
+			}else
 			{
 				motor_run_H();
 			}

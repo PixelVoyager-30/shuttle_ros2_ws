@@ -14,7 +14,7 @@ pthread_mutex_t main_to_rcs_data_mutex;
 static void Sync_Local_Runtime_State(void);
 static void Check_Total_Error(void);
 static void process_travel_control(void);
-void camera_test(void);
+// void camera_test(void); /* 四相机开机自检，当前双相机测试车环境暂不启用，后续恢复四相机时取消注释 */
 
 int Task_IsLocalMode(void)
 {
@@ -118,7 +118,7 @@ int Init_Model(void)
      }
 
 
-    //初始化电池模块
+    /* 当前测试车无 485 电池模块，暂停电池初始化（battery.{h,c} 保留，盛央现场车恢复）：
     ret = Battery_Init();
     if (ret != 0) {
         LOG_ERROR("Battery_Init() 失败, 错误码=%d", ret);
@@ -129,6 +129,7 @@ int Init_Model(void)
         Destroy_Mutex();
         return ret;
     }
+    */
      
 
 
@@ -140,7 +141,7 @@ int Init_Model(void)
          IO_Close();
          Can_Close();
          Scan_Close();
-         Battery_Close();
+         // Battery_Close(); /* 测试车无 485 电池 */
          Destroy_Mutex();
          return ret;
      }
@@ -153,7 +154,7 @@ int Init_Model(void)
         IO_Close();
         Can_Close();
         Scan_Close();
-        Battery_Close();
+        // Battery_Close(); /* 测试车无 485 电池 */
         Destroy_Mutex();
         return ret;
     }
@@ -229,7 +230,7 @@ void Close_Model(void)
     Can_Close();
 	IO_Close();
     Close_Udp_Socket();
-    Battery_Close();
+    // Battery_Close(); /* 测试车无 485 电池，后续现场车恢复 */
     Scan_Close();
     Web_Control_Stop();
     camera_udp_close();
@@ -238,10 +239,12 @@ void Close_Model(void)
     Tcp_Server_Stop();
     */
     Destroy_Mutex();
+    /* ov_v/ov_v_1 由 scripts/stop_ros2.sh 统一停止，主程序只释放自身资源（与 shuttle-本地任务 保持一致）：
     system("bash /home/linux/linux_shuttle/shuttle/ov_v/run_dis_stop.sh");
     system("bash /home/linux/linux_shuttle/shuttle/ov_v_1/run_dis_stop.sh");
     system("bash /home/linux/linux_shuttle/shuttle/ov_v_2/run_dis_stop.sh");
     system("bash /home/linux/linux_shuttle/shuttle/ov_v_3/run_dis_stop.sh");
+    */
     DistanceClose();
 }
 
@@ -255,7 +258,7 @@ void Get_Model_Data(void)
     Get_Distance_Data(&g_distance_data);
     Get_Web_Data(&g_web_data);
     Get_Scan_Data(&g_scan_data);
-    Get_Battery_Data(&g_battery_data);
+    // Get_Battery_Data(&g_battery_data); /* 测试车无 485 电池，后续现场车恢复 */
 }
 
 static volatile int g_task_running = 1;
@@ -270,7 +273,7 @@ void Task_Run(void)
 {
     // static int client_close_flag = 0; /* 纯本地模式暂不启停 PES 连接 */
     static cal_speed_time = 0;
-    static unsigned char camera_test_flag = 0;
+    // static unsigned char camera_test_flag = 0; /* 四相机开机自检在双相机测试车暂不启用 */
     RamData.componentType = 1;
     while(g_task_running)
     {
@@ -335,11 +338,13 @@ void Task_Run(void)
             }
         } */
         #endif
+        /* 当前双相机测试车无前/左相机，关闭四相机开机自检，后续切回四相机环境时恢复：
         if(camera_test_flag == 0)
         {
             camera_test();
             camera_test_flag = 1;
         }
+        */
         LocalExecution_EndControlCycle();
 
         //50ms
@@ -675,11 +680,13 @@ static void Check_Total_Error(void)
 
     //检查总错误状态
     pthread_mutex_lock(&RamData_mutex);
+    /* 测试车无 485 电池模块，关闭低电量与电池通讯超时检测（后续现场车恢复）：
     BatLowPowerCheck(); //低电压检查
     if(g_battery_data.commu_timeout == 1) //电池通讯超时检测
     {
         Err_bat_comm_timeout = 1;
     }
+    */
     if(g_IO.commu_timeout == 1) //IO通讯超时检测
     {
         Err_IO_comm_timeout = 1;
@@ -725,6 +732,7 @@ static void Check_Total_Error(void)
 
 
 
+/* 四相机开机自检函数（当前双相机测试车环境暂不启用，后续切回四相机环境时恢复）：
 void camera_test(void)
 {
     static int test_count = 0;
@@ -885,6 +893,7 @@ void camera_test(void)
 //    system("nohup bash /home/linux/linux_shuttle/ov_v_1/run_dis_start.sh > /dev/null 2>&1 &");
 
 }
+*/
 
 
 

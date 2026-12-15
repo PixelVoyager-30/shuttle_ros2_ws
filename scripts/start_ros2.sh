@@ -32,12 +32,15 @@ nohup setsid bash "${SCRIPT_DIR}/run_launch.sh" "$@" >> "${LAUNCH_LOG}" 2>&1 < /
 LAUNCH_PGID=$!
 echo "${LAUNCH_PGID}" > "${PID_FILE}"
 
-sleep 3
-if ! kill -0 "${LAUNCH_PGID}" 2>/dev/null; then
-    echo "错误: ros2 launch 启动失败，请查看日志: tail -n 50 ${LAUNCH_LOG}"
-    rm -f "${PID_FILE}"
-    exit 1
-fi
+# 观察启动状态（覆盖双相机 ArmEntry 校验耗时，若中途异常退出立即报错）
+for _ in 1 2 3 4 5; do
+    sleep 1
+    if ! kill -0 "${LAUNCH_PGID}" 2>/dev/null; then
+        echo "错误: ros2 launch 或避障相机启动失败，请查看日志: tail -n 50 ${LAUNCH_LOG}"
+        rm -f "${PID_FILE}"
+        exit 1
+    fi
+done
 
 echo "启动成功 (Launch PGID: ${LAUNCH_PGID})"
 echo "日志文件: ${LAUNCH_LOG}"

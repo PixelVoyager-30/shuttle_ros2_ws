@@ -6,12 +6,21 @@ SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 SHUTTLE_ROS2_WS="$( cd "$SCRIPT_DIR/.." && pwd )"
 SHUTTLE_WORK_DIR="${SHUTTLE_WORK_DIR:-${SHUTTLE_ROS2_WS}}"
 
-OV_V_DIR="${OV_V_DIR:-/home/linux/linux_shuttle/ov_v}"
-OV_V_1_DIR="${OV_V_1_DIR:-/home/linux/linux_shuttle/ov_v_1}"
-OV_V_2_DIR="${OV_V_2_DIR:-/home/linux/linux_shuttle/ov_v_2}"
-OV_V_3_DIR="${OV_V_3_DIR:-/home/linux/linux_shuttle/ov_v_3}"
-ENABLE_OV_V_2="${ENABLE_OV_V_2:-true}"
-ENABLE_OV_V_3="${ENABLE_OV_V_3:-true}"
+_resolve_ov_dir() {
+    local sub="$1"
+    if [ -d "${SHUTTLE_WORK_DIR}/${sub}" ]; then
+        echo "${SHUTTLE_WORK_DIR}/${sub}"
+    else
+        echo "/home/linux/linux_shuttle/${sub}"
+    fi
+}
+
+OV_V_DIR="${OV_V_DIR:-$(_resolve_ov_dir ov_v)}"
+OV_V_1_DIR="${OV_V_1_DIR:-$(_resolve_ov_dir ov_v_1)}"
+OV_V_2_DIR="${OV_V_2_DIR:-$(_resolve_ov_dir ov_v_2)}"
+OV_V_3_DIR="${OV_V_3_DIR:-$(_resolve_ov_dir ov_v_3)}"
+ENABLE_OV_V_2="${ENABLE_OV_V_2:-false}"
+ENABLE_OV_V_3="${ENABLE_OV_V_3:-false}"
 
 PID_FILE="${SHUTTLE_WORK_DIR}/.ros2_launch.pid"
 OV_ONLY=false
@@ -22,6 +31,8 @@ fi
 stop_ov_instance() {
     local name="$1"
     local dir="$2"
+    local target_dir
+    target_dir=$(readlink -f "${dir}" 2>/dev/null || echo "${dir%/}")
     if [ -f "${dir}/run_dis_stop.sh" ]; then
         echo "调用 ${name}/run_dis_stop.sh ..."
         bash "${dir}/run_dis_stop.sh" 2>/dev/null || true
@@ -30,7 +41,7 @@ stop_ov_instance() {
         for pid in $(pgrep -x "$proc" 2>/dev/null || true); do
             local cwd
             cwd=$(readlink -f "/proc/${pid}/cwd" 2>/dev/null || true)
-            if echo "$cwd" | grep -q "^${dir}"; then
+            if [ "$cwd" = "${target_dir}" ] || [ "$cwd" = "${target_dir}/bin" ]; then
                 echo "停止 ${name} ${proc} (PID: ${pid})..."
                 kill "$pid" 2>/dev/null || true
                 sleep 1
@@ -90,7 +101,7 @@ if [ "$OV_ONLY" = false ]; then
     done
 fi
 
-# 4. 停止外部四向避障进程
+# 4. 停止外部避障进程（默认仅停 ov_v / ov_v_1；四相机环境设 ENABLE_OV_V_2/3=true）
 stop_ov_instance "ov_v"   "${OV_V_DIR}"
 stop_ov_instance "ov_v_1" "${OV_V_1_DIR}"
 [ "${ENABLE_OV_V_2}" = "true" ] && stop_ov_instance "ov_v_2" "${OV_V_2_DIR}"

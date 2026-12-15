@@ -145,7 +145,7 @@ void open_set_serial_4852() {
         exit(EXIT_FAILURE);
     }
 
-    LOG_INFO("Serial port /dev/ttyXRUSB1 opened (fd=%d)\n", IO_serial_fd);
+    LOG_INFO("Serial port %s opened (fd=%d)\n", SERIAL_4853_DEV, IO_serial_fd);
 
     // 配置串口参数
     if (configure_serial(IO_serial_fd) < 0) {

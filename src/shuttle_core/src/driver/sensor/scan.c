@@ -446,7 +446,7 @@ void Open_Set_Serial_4852(void)
         exit(EXIT_FAILURE);
     }
 
-    LOG_INFO("scan.c: Serial port %s opened (fd=%d)\n", SERIAL_4851_DEV, scan_serial_fd);
+    LOG_INFO("scan.c: Serial port %s opened (fd=%d)\n", SERIAL_4852_DEV, scan_serial_fd);
 
     // 配置串口参数
     if (configure_serial(scan_serial_fd) < 0) {

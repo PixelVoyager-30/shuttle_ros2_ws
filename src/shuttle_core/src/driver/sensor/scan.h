@@ -6,12 +6,12 @@
 
 //extern  strflashinfo FlashInfo;
 
-// 功能开关配置
-#define SCANTYPE                  1      // 0--索迪龙  1--国彤
+// 功能开关配置（测试车使用索迪龙；盛央现场车改回 1--国彤）
+#define SCANTYPE                  0      // 0--索迪龙  1--国彤
 
-// 串口相关宏
+// 串口相关宏（测试车扫码接 /dev/ttyS1；盛央现场车改回 "/dev/ttyXRUSB1"）
 #define SCAN485ADDR               0x02   // 485通讯地址（索迪龙默认02）
-#define SERIAL_4852_DEV           "/dev/ttyXRUSB1"  // 4852串口设备路径
+#define SERIAL_4852_DEV           "/dev/ttyS1"  // 测试车4851串口设备路径（现场车为 "/dev/ttyXRUSB1"）
 
 #define Adjust_Distance_From_Map 0
 /**
@@ -159,7 +159,7 @@ void Clear_Scan_Data(void);
  * 该函数通过Modbus写多个寄存器指令配置扫码器的工作参数。
  * 仅需在初始化时调用一次。
  */
-//void Scan_Config(void);
+void Scan_Config(void);
 
 
 

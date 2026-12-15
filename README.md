@@ -89,10 +89,15 @@ ros2 param set /mock_self layer 2
 ### 手工启停与巡检（在 `ros2_ws` 根目录执行）
 
 ```bash
-./scripts/start_ros2.sh      # 后台启动（含 ov_v、linux_shuttle、fleet_node、Web）
-./scripts/status_ros2.sh     # 查看进程状态与本机 127.0.0.1:5001/fleet_state
+./scripts/start_ros2.sh      # 后台启动（默认拉起双相机 ov_v/ov_v_1 + linux_shuttle + fleet_node + Web）
+./scripts/status_ros2.sh     # 查看进程、避障相机 ArmEntry 状态与本机 127.0.0.1:5001/fleet_state
 ./scripts/stop_ros2.sh       # 优雅停止全部服务与避障进程
 ```
+
+> **测试车硬件环境说明（已完全对齐 `shuttle-本地任务` 测试车）**：
+> - **双相机避障**：默认仅拉起 **`ov_v`**（右避障，UDP `14966`）与 **`ov_v_1`**（后避障，UDP `14967`），并校验 **`ArmEntry`** 进程就绪；`ENABLE_OV_V_2` / `ENABLE_OV_V_3` 默认为 `false`。目录优先 `${SHUTTLE_WORK_DIR}/ov_v*`，否则自动回退 `/home/linux/linux_shuttle/ov_v*`。无相机纯软件联调可设 `REQUIRE_OV_READY=false` 或传 `enable_core:=false`。
+> - **底盘外设与驱动**：索迪龙扫码（**`SCANTYPE = 0`**，`/dev/ttyS1`）、IO 板串口 `/dev/ttyXRUSB1`、雷赛伺服清零指令（`can_LS.c` `0x23/0x10/0x26`）、无 485 电池（`task.c` 中已注释电池调用，`battery.{h,c}` 源码保留）、`config/config.json` 已同步本地测试车标定参数。
+> - **后续切回盛央四相机现场车**：恢复 `get_obstacle_dis.{h,c}`、`motor_run.c`、`task.c`、`scan.h`、`io_rec.h`、`can_LS.c` 中标注的现场车注释（四相机 `14981~14984`、485 电池 `/dev/ttyS1`、国彤扫码 `/dev/ttyXRUSB1`、IO `/dev/ttyXRUSB2`、儒竞清零 `0x2B/0x10/0x25`）并将 `ENABLE_OV_V_2` / `ENABLE_OV_V_3` 设为 `true`。
 
 ### systemd 开机自启
 
