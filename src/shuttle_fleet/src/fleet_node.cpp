@@ -1,0 +1,757 @@
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <signal.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cerrno>
+#include <chrono>
+#include <cstdint>
+#include <cstring>
+#include <functional>
+#include <iomanip>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <rclcpp/rclcpp.hpp>
+#include <shuttle_msgs/msg/shuttle_state.hpp>
+
+#include "shuttle_fleet/local_state_protocol.h"
+
+namespace {
+
+using SteadyClock = std::chrono::steady_clock;
+using SystemClock = std::chrono::system_clock;
+
+int64_t now_utc_ms() {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(
+           SystemClock::now().time_since_epoch())
+    .count();
+}
+
+const char * task_source_label(uint8_t src) {
+  switch (src) {
+    case shuttle_msgs::msg::ShuttleState::TASK_SOURCE_PES:
+      return "PES";
+    case shuttle_msgs::msg::ShuttleState::TASK_SOURCE_SELF:
+      return "SELF";
+    default:
+      return "NONE";
+  }
+}
+
+const char * car_state_label(uint8_t st) {
+  switch (st) {
+    case shuttle_msgs::msg::ShuttleState::CAR_STATE_READY:
+      return "就绪";
+    case shuttle_msgs::msg::ShuttleState::CAR_STATE_BUSY:
+      return "任务中";
+    case shuttle_msgs::msg::ShuttleState::CAR_STATE_CHARGING:
+      return "充电中";
+    case shuttle_msgs::msg::ShuttleState::CAR_STATE_CONTROL:
+      return "手动/管制";
+    case shuttle_msgs::msg::ShuttleState::CAR_STATE_ERROR:
+      return "异常";
+    default:
+      return "未知";
+  }
+}
+
+struct VehicleRecord {
+  uint16_t board_id{0};
+  bool is_self{false};
+  uint8_t cur_x{0};
+  uint8_t cur_y{0};
+  uint8_t cur_z{0};
+  bool has_trajectory{false};
+  uint8_t start_x{0};
+  uint8_t start_y{0};
+  uint8_t start_z{0};
+  uint8_t end_x{0};
+  uint8_t end_y{0};
+  uint8_t end_z{0};
+  uint8_t task_source{0};
+  uint8_t car_state{0};
+  uint8_t move_dir{0};
+  uint8_t run_mode{0};
+  bool is_moving{false};
+  bool has_rack{false};
+  bool has_error{false};
+  uint8_t battery_pct{0};
+  bool is_charging{false};
+  SteadyClock::time_point last_rx_steady{};
+  int64_t last_rx_utc_ms{0};
+};
+
+std::string json_escape(const std::string & s) {
+  std::string out;
+  out.reserve(s.size() + 8);
+  for (char c : s) {
+    switch (c) {
+      case '"':  out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      case '\n': out += "\\n";  break;
+      case '\r': out += "\\r";  break;
+      case '\t': out += "\\t";  break;
+      default:   out += c;      break;
+    }
+  }
+  return out;
+}
+
+void append_vehicle_json(std::ostringstream & oss,
+                         const VehicleRecord & v,
+                         SteadyClock::time_point now_steady) {
+  int64_t age_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                     now_steady - v.last_rx_steady)
+                     .count();
+  if (age_ms < 0) {
+    age_ms = 0;
+  }
+
+  oss << "{"
+      << "\"board_id\":" << v.board_id << ","
+      << "\"is_self\":" << (v.is_self ? "true" : "false") << ","
+      << "\"cur_x\":" << static_cast<unsigned>(v.cur_x) << ","
+      << "\"cur_y\":" << static_cast<unsigned>(v.cur_y) << ","
+      << "\"cur_z\":" << static_cast<unsigned>(v.cur_z) << ","
+      << "\"has_trajectory\":" << (v.has_trajectory ? "true" : "false") << ","
+      << "\"start_x\":" << static_cast<unsigned>(v.start_x) << ","
+      << "\"start_y\":" << static_cast<unsigned>(v.start_y) << ","
+      << "\"start_z\":" << static_cast<unsigned>(v.start_z) << ","
+      << "\"end_x\":" << static_cast<unsigned>(v.end_x) << ","
+      << "\"end_y\":" << static_cast<unsigned>(v.end_y) << ","
+      << "\"end_z\":" << static_cast<unsigned>(v.end_z) << ","
+      << "\"task_source\":" << static_cast<unsigned>(v.task_source) << ","
+      << "\"task_source_label\":\"" << task_source_label(v.task_source) << "\","
+      << "\"car_state\":" << static_cast<unsigned>(v.car_state) << ","
+      << "\"car_state_label\":\"" << car_state_label(v.car_state) << "\","
+      << "\"move_dir\":" << static_cast<unsigned>(v.move_dir) << ","
+      << "\"run_mode\":" << static_cast<unsigned>(v.run_mode) << ","
+      << "\"is_moving\":" << (v.is_moving ? "true" : "false") << ","
+      << "\"has_rack\":" << (v.has_rack ? "true" : "false") << ","
+      << "\"has_error\":" << (v.has_error ? "true" : "false") << ","
+      << "\"battery_pct\":" << static_cast<unsigned>(v.battery_pct) << ","
+      << "\"is_charging\":" << (v.is_charging ? "true" : "false") << ","
+      << "\"updated_at_ms\":" << v.last_rx_utc_ms << ","
+      << "\"age_ms\":" << age_ms
+      << "}";
+}
+
+bool send_all(int fd, const char * data, size_t len) {
+  size_t sent = 0;
+  while (sent < len) {
+    ssize_t n = send(fd, data + sent, len - sent, MSG_NOSIGNAL);
+    if (n <= 0) {
+      return false;
+    }
+    sent += static_cast<size_t>(n);
+  }
+  return true;
+}
+
+}  // namespace
+
+class ShuttleFleetNode : public rclcpp::Node {
+public:
+  ShuttleFleetNode() : Node("shuttle_fleet_node") {
+    udp_bind_host_ = this->declare_parameter<std::string>("udp_bind_host", SHUTTLE_LOCAL_STATE_HOST);
+    udp_port_ = static_cast<int>(this->declare_parameter<int>("udp_port", SHUTTLE_LOCAL_STATE_UDP_PORT));
+    http_api_host_ = this->declare_parameter<std::string>("http_api_host", "127.0.0.1");
+    http_api_port_ = static_cast<int>(this->declare_parameter<int>("http_api_port", 5001));
+    topic_prefix_ = this->declare_parameter<std::string>("topic_prefix", "/shuttle");
+    publish_rate_hz_ = this->declare_parameter<double>("publish_rate_hz", 5.0);
+    peer_timeout_sec_ = this->declare_parameter<double>("peer_timeout_sec", 3.0);
+    local_state_timeout_sec_ = this->declare_parameter<double>("local_state_timeout_sec", 2.0);
+    default_board_id_ = static_cast<uint16_t>(this->declare_parameter<int>("default_board_id", 0));
+    default_layer_ = static_cast<uint8_t>(this->declare_parameter<int>("default_layer", 0));
+    qos_reliable_ = this->declare_parameter<bool>("qos_reliable", false);
+
+    if (publish_rate_hz_ < 1.0) {
+      publish_rate_hz_ = 1.0;
+    } else if (publish_rate_hz_ > 20.0) {
+      publish_rate_hz_ = 20.0;
+    }
+    if (peer_timeout_sec_ < 0.5) {
+      peer_timeout_sec_ = 0.5;
+    }
+    if (local_state_timeout_sec_ < 0.5) {
+      local_state_timeout_sec_ = 0.5;
+    }
+
+    if (default_layer_ > 0) {
+      switch_layer_locked(default_layer_);
+    }
+
+    start_udp_receiver();
+    start_http_server();
+
+    auto period_ms = std::chrono::milliseconds(
+      static_cast<int64_t>(1000.0 / publish_rate_hz_));
+    timer_ = this->create_wall_timer(
+      period_ms, std::bind(&ShuttleFleetNode::on_timer, this));
+
+    RCLCPP_INFO(
+      this->get_logger(),
+      "shuttle_fleet_node 已启动: UDP=%s:%d, API=http://%s:%d/fleet_state, "
+      "prefix=%s, rate=%.1fHz, peer_timeout=%.1fs, qos=%s",
+      udp_bind_host_.c_str(), udp_port_,
+      http_api_host_.c_str(), http_api_port_,
+      topic_prefix_.c_str(), publish_rate_hz_, peer_timeout_sec_,
+      qos_reliable_ ? "RELIABLE" : "BEST_EFFORT");
+  }
+
+  ~ShuttleFleetNode() override {
+    stop_flag_.store(true);
+    if (udp_fd_ >= 0) {
+      shutdown(udp_fd_, SHUT_RDWR);
+      close(udp_fd_);
+      udp_fd_ = -1;
+    }
+    if (http_listen_fd_ >= 0) {
+      shutdown(http_listen_fd_, SHUT_RDWR);
+      close(http_listen_fd_);
+      http_listen_fd_ = -1;
+    }
+    if (udp_thread_.joinable()) {
+      udp_thread_.join();
+    }
+    if (http_thread_.joinable()) {
+      http_thread_.join();
+    }
+  }
+
+private:
+  rclcpp::QoS make_qos() const {
+    auto qos = rclcpp::QoS(rclcpp::KeepLast(5)).durability_volatile();
+    if (qos_reliable_) {
+      qos.reliable();
+    } else {
+      qos.best_effort();
+    }
+    return qos;
+  }
+
+  std::string make_layer_topic(uint8_t layer) const {
+    std::string prefix = topic_prefix_;
+    while (!prefix.empty() && prefix.back() == '/') {
+      prefix.pop_back();
+    }
+    return prefix + "/layer_" + std::to_string(static_cast<unsigned>(layer)) + "/state";
+  }
+
+  /* 必须在 ROS 2 回调线程中调用；会短暂持 state_mutex_ 清空旧楼层缓存 */
+  void switch_layer_locked(uint8_t new_layer) {
+    if (new_layer == 0 || new_layer == active_layer_) {
+      return;
+    }
+
+    const uint8_t old_layer = active_layer_;
+    const std::string new_topic = make_layer_topic(new_layer);
+
+    /* 先注销旧楼层 Pub/Sub，防止换层瞬间旧层回调并发写入 */
+    layer_sub_.reset();
+    layer_pub_.reset();
+
+    {
+      std::lock_guard<std::mutex> lock(state_mutex_);
+      active_layer_ = new_layer;
+      active_topic_ = new_topic;
+      peers_.clear();
+    }
+
+    auto qos = make_qos();
+    layer_pub_ = this->create_publisher<shuttle_msgs::msg::ShuttleState>(new_topic, qos);
+    layer_sub_ = this->create_subscription<shuttle_msgs::msg::ShuttleState>(
+      new_topic,
+      qos,
+      std::bind(&ShuttleFleetNode::on_peer_state, this, std::placeholders::_1));
+
+    if (old_layer == 0) {
+      RCLCPP_INFO(this->get_logger(), "已绑定初始楼层 Z=%u -> %s",
+                  static_cast<unsigned>(new_layer), new_topic.c_str());
+    } else {
+      RCLCPP_INFO(this->get_logger(), "检测到换层 Z=%u -> Z=%u，已切换同层互订话题: %s",
+                  static_cast<unsigned>(old_layer),
+                  static_cast<unsigned>(new_layer),
+                  new_topic.c_str());
+    }
+  }
+
+  void on_peer_state(const shuttle_msgs::msg::ShuttleState::SharedPtr msg) {
+    if (!msg || msg->board_id == 0) {
+      return;
+    }
+
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    const uint16_t my_id = self_has_data_ ? self_state_.board_id : default_board_id_;
+    if (my_id != 0 && msg->board_id == my_id) {
+      return;  /* 过滤本车自身广播 */
+    }
+    if (active_layer_ > 0 && msg->cur_z != active_layer_) {
+      return;  /* 二次兜底：屏蔽异层残留包 */
+    }
+
+    VehicleRecord rec;
+    rec.board_id = msg->board_id;
+    rec.is_self = false;
+    rec.cur_x = msg->cur_x;
+    rec.cur_y = msg->cur_y;
+    rec.cur_z = msg->cur_z;
+    rec.has_trajectory = msg->has_trajectory;
+    rec.start_x = msg->start_x;
+    rec.start_y = msg->start_y;
+    rec.start_z = msg->start_z;
+    rec.end_x = msg->end_x;
+    rec.end_y = msg->end_y;
+    rec.end_z = msg->end_z;
+    rec.task_source = msg->task_source;
+    rec.car_state = msg->car_state;
+    rec.move_dir = msg->move_dir;
+    rec.run_mode = msg->run_mode;
+    rec.is_moving = msg->is_moving;
+    rec.has_rack = msg->has_rack;
+    rec.has_error = msg->has_error;
+    rec.battery_pct = msg->battery_pct;
+    rec.is_charging = msg->is_charging;
+    rec.last_rx_steady = SteadyClock::now();
+    rec.last_rx_utc_ms = now_utc_ms();
+
+    bool is_new = (peers_.find(rec.board_id) == peers_.end());
+    peers_[rec.board_id] = rec;
+
+    if (is_new) {
+      RCLCPP_INFO(this->get_logger(),
+                  "发现同层车辆 board_id=%u (位置 %u/%u/%u, 电量 %u%%)",
+                  rec.board_id,
+                  static_cast<unsigned>(rec.cur_x),
+                  static_cast<unsigned>(rec.cur_y),
+                  static_cast<unsigned>(rec.cur_z),
+                  static_cast<unsigned>(rec.battery_pct));
+    }
+  }
+
+  void on_timer() {
+    const auto now_steady = SteadyClock::now();
+    VehicleRecord self_copy;
+    bool self_online = false;
+    uint8_t desired_layer = 0;
+    std::vector<uint16_t> expired_peers;
+
+    {
+      std::lock_guard<std::mutex> lock(state_mutex_);
+
+      if (self_has_data_) {
+        double self_age = std::chrono::duration<double>(
+                            now_steady - self_state_.last_rx_steady)
+                            .count();
+        if (self_age <= local_state_timeout_sec_) {
+          self_online = true;
+          self_copy = self_state_;
+          if (self_state_.cur_z > 0) {
+            desired_layer = self_state_.cur_z;
+          }
+        }
+      }
+
+      /* 清理离线超时的同层他车 */
+      for (auto it = peers_.begin(); it != peers_.end(); ) {
+        double peer_age = std::chrono::duration<double>(
+                            now_steady - it->second.last_rx_steady)
+                            .count();
+        if (peer_age > peer_timeout_sec_) {
+          expired_peers.push_back(it->first);
+          it = peers_.erase(it);
+        } else {
+          ++it;
+        }
+      }
+    }
+
+    for (uint16_t id : expired_peers) {
+      RCLCPP_INFO(this->get_logger(), "同层车辆 board_id=%u 超时离线，已从缓存移除", id);
+    }
+
+    /* 检测换层或首次确定楼层 */
+    if (desired_layer > 0 && desired_layer != active_layer_) {
+      switch_layer_locked(desired_layer);
+    }
+
+    /* 发布本车状态到当前楼层话题 */
+    if (self_online && layer_pub_ && self_copy.board_id != 0 &&
+        self_copy.cur_z > 0 && self_copy.cur_z == active_layer_) {
+      shuttle_msgs::msg::ShuttleState msg;
+      msg.stamp = this->now();
+      msg.board_id = self_copy.board_id;
+      msg.cur_x = self_copy.cur_x;
+      msg.cur_y = self_copy.cur_y;
+      msg.cur_z = self_copy.cur_z;
+      msg.has_trajectory = self_copy.has_trajectory;
+      msg.start_x = self_copy.start_x;
+      msg.start_y = self_copy.start_y;
+      msg.start_z = self_copy.start_z;
+      msg.end_x = self_copy.end_x;
+      msg.end_y = self_copy.end_y;
+      msg.end_z = self_copy.end_z;
+      msg.task_source = self_copy.task_source;
+      msg.car_state = self_copy.car_state;
+      msg.move_dir = self_copy.move_dir;
+      msg.run_mode = self_copy.run_mode;
+      msg.is_moving = self_copy.is_moving;
+      msg.has_rack = self_copy.has_rack;
+      msg.has_error = self_copy.has_error;
+      msg.battery_pct = self_copy.battery_pct;
+      msg.is_charging = self_copy.is_charging;
+      layer_pub_->publish(msg);
+    }
+  }
+
+  void start_udp_receiver() {
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0) {
+      RCLCPP_ERROR(this->get_logger(), "创建本机 UDP socket 失败: %s", strerror(errno));
+      return;
+    }
+
+    int reuse = 1;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+
+    struct timeval tv;
+    tv.tv_sec = 0;
+    tv.tv_usec = 200000;  /* 200ms 超时，确保退出响应快 */
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+
+    struct sockaddr_in addr;
+    std::memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(static_cast<uint16_t>(udp_port_));
+    if (inet_pton(AF_INET, udp_bind_host_.c_str(), &addr.sin_addr) != 1) {
+      RCLCPP_ERROR(this->get_logger(), "UDP 绑定地址非法: %s", udp_bind_host_.c_str());
+      close(fd);
+      return;
+    }
+
+    if (bind(fd, reinterpret_cast<struct sockaddr *>(&addr), sizeof(addr)) < 0) {
+      RCLCPP_ERROR(this->get_logger(), "绑定本机 UDP %s:%d 失败: %s",
+                   udp_bind_host_.c_str(), udp_port_, strerror(errno));
+      close(fd);
+      return;
+    }
+
+    udp_fd_ = fd;
+    udp_thread_ = std::thread(&ShuttleFleetNode::udp_recv_loop, this);
+  }
+
+  void udp_recv_loop() {
+    uint8_t buf[256];
+    while (!stop_flag_.load() && rclcpp::ok()) {
+      ssize_t n = recvfrom(udp_fd_, buf, sizeof(buf), 0, nullptr, nullptr);
+      if (n < 0) {
+        if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
+          continue;
+        }
+        if (stop_flag_.load()) {
+          break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        continue;
+      }
+
+      if (static_cast<size_t>(n) != sizeof(ShuttleLocalStatePacket)) {
+        continue;
+      }
+
+      ShuttleLocalStatePacket pkt;
+      std::memcpy(&pkt, buf, sizeof(pkt));
+      if (pkt.magic != SHUTTLE_LOCAL_STATE_MAGIC ||
+          pkt.version != SHUTTLE_LOCAL_STATE_VERSION) {
+        continue;
+      }
+
+      VehicleRecord rec;
+      rec.board_id = (pkt.board_id != 0) ? pkt.board_id : default_board_id_;
+      rec.is_self = true;
+      rec.cur_x = pkt.cur_x;
+      rec.cur_y = pkt.cur_y;
+      rec.cur_z = pkt.cur_z;
+      rec.has_trajectory = (pkt.has_trajectory != 0);
+      rec.start_x = pkt.start_x;
+      rec.start_y = pkt.start_y;
+      rec.start_z = pkt.start_z;
+      rec.end_x = pkt.end_x;
+      rec.end_y = pkt.end_y;
+      rec.end_z = pkt.end_z;
+      rec.task_source = pkt.task_source;
+      rec.car_state = pkt.car_state;
+      rec.move_dir = pkt.move_dir;
+      rec.run_mode = pkt.run_mode;
+      rec.is_moving = (pkt.is_moving != 0);
+      rec.has_rack = (pkt.has_rack != 0);
+      rec.has_error = (pkt.has_error != 0);
+      rec.battery_pct = (pkt.battery_pct <= 100) ? pkt.battery_pct : 100;
+      rec.is_charging = (pkt.is_charging != 0);
+      rec.last_rx_steady = SteadyClock::now();
+      rec.last_rx_utc_ms = (pkt.timestamp_ms != 0) ? static_cast<int64_t>(pkt.timestamp_ms)
+                                                   : now_utc_ms();
+
+      std::lock_guard<std::mutex> lock(state_mutex_);
+      self_state_ = rec;
+      self_has_data_ = true;
+    }
+  }
+
+  void start_http_server() {
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) {
+      RCLCPP_ERROR(this->get_logger(), "创建本地 HTTP socket 失败: %s", strerror(errno));
+      return;
+    }
+
+    int reuse = 1;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+
+    struct timeval tv;
+    tv.tv_sec = 0;
+    tv.tv_usec = 200000;
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+
+    struct sockaddr_in addr;
+    std::memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(static_cast<uint16_t>(http_api_port_));
+    if (inet_pton(AF_INET, http_api_host_.c_str(), &addr.sin_addr) != 1) {
+      RCLCPP_ERROR(this->get_logger(), "HTTP 绑定地址非法: %s", http_api_host_.c_str());
+      close(fd);
+      return;
+    }
+
+    if (bind(fd, reinterpret_cast<struct sockaddr *>(&addr), sizeof(addr)) < 0) {
+      RCLCPP_ERROR(this->get_logger(), "绑定本地 HTTP %s:%d 失败: %s",
+                   http_api_host_.c_str(), http_api_port_, strerror(errno));
+      close(fd);
+      return;
+    }
+
+    if (listen(fd, 16) < 0) {
+      RCLCPP_ERROR(this->get_logger(), "监听本地 HTTP 端口失败: %s", strerror(errno));
+      close(fd);
+      return;
+    }
+
+    http_listen_fd_ = fd;
+    http_thread_ = std::thread(&ShuttleFleetNode::http_accept_loop, this);
+  }
+
+  void http_accept_loop() {
+    while (!stop_flag_.load() && rclcpp::ok()) {
+      int client_fd = accept(http_listen_fd_, nullptr, nullptr);
+      if (client_fd < 0) {
+        if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
+          continue;
+        }
+        if (stop_flag_.load()) {
+          break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        continue;
+      }
+
+      handle_http_client(client_fd);
+      close(client_fd);
+    }
+  }
+
+  void handle_http_client(int client_fd) {
+    struct timeval tv;
+    tv.tv_sec = 0;
+    tv.tv_usec = 500000;
+    setsockopt(client_fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    setsockopt(client_fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+
+    char req_buf[1024];
+    ssize_t n = recv(client_fd, req_buf, sizeof(req_buf) - 1, 0);
+    if (n <= 0) {
+      return;
+    }
+    req_buf[n] = '\0';
+
+    std::string req_line(req_buf);
+    auto line_end = req_line.find("\r\n");
+    if (line_end != std::string::npos) {
+      req_line.resize(line_end);
+    }
+
+    std::string method;
+    std::string raw_target;
+    {
+      std::istringstream iss(req_line);
+      iss >> method >> raw_target;
+    }
+
+    std::string path = raw_target;
+    auto qpos = path.find('?');
+    if (qpos != std::string::npos) {
+      path = path.substr(0, qpos);
+    }
+
+    std::string status_line = "200 OK";
+    std::string body;
+
+    if (method == "GET" && (path == "/fleet_state" || path == "/")) {
+      body = build_fleet_state_json();
+    } else if (method == "GET" && path == "/health") {
+      body = "{\"status\":\"ok\"}";
+    } else {
+      status_line = "404 Not Found";
+      body = "{\"status\":\"error\",\"msg\":\"not found\"}";
+    }
+
+    std::ostringstream resp;
+    resp << "HTTP/1.1 " << status_line << "\r\n"
+         << "Content-Type: application/json; charset=utf-8\r\n"
+         << "Cache-Control: no-store\r\n"
+         << "Content-Length: " << body.size() << "\r\n"
+         << "Connection: close\r\n\r\n"
+         << body;
+
+    const std::string out = resp.str();
+    (void)send_all(client_fd, out.data(), out.size());
+  }
+
+  std::string build_fleet_state_json() {
+    const auto now_steady = SteadyClock::now();
+    uint8_t layer_copy = 0;
+    std::string topic_copy;
+    bool self_online = false;
+    VehicleRecord self_copy;
+    std::vector<VehicleRecord> peers_copy;
+
+    {
+      std::lock_guard<std::mutex> lock(state_mutex_);
+      layer_copy = active_layer_;
+      topic_copy = active_topic_;
+
+      if (self_has_data_) {
+        double self_age = std::chrono::duration<double>(
+                            now_steady - self_state_.last_rx_steady)
+                            .count();
+        if (self_age <= local_state_timeout_sec_) {
+          self_online = true;
+          self_copy = self_state_;
+        }
+      }
+
+      peers_copy.reserve(peers_.size());
+      for (const auto & kv : peers_) {
+        double peer_age = std::chrono::duration<double>(
+                            now_steady - kv.second.last_rx_steady)
+                            .count();
+        if (peer_age <= peer_timeout_sec_) {
+          peers_copy.push_back(kv.second);
+        }
+      }
+    }
+
+    std::vector<VehicleRecord> vehicles;
+    vehicles.reserve(peers_copy.size() + (self_online ? 1 : 0));
+    if (self_online) {
+      vehicles.push_back(self_copy);
+    }
+    for (const auto & p : peers_copy) {
+      vehicles.push_back(p);
+    }
+    std::sort(vehicles.begin(), vehicles.end(),
+              [](const VehicleRecord & a, const VehicleRecord & b) {
+                if (a.is_self != b.is_self) {
+                  return a.is_self;  /* 本车排第一，其余按 board_id 升序 */
+                }
+                return a.board_id < b.board_id;
+              });
+
+    std::ostringstream oss;
+    oss << "{"
+        << "\"status\":\"success\","
+        << "\"active_layer\":" << static_cast<unsigned>(layer_copy) << ","
+        << "\"topic\":\"" << json_escape(topic_copy) << "\","
+        << "\"self_online\":" << (self_online ? "true" : "false") << ","
+        << "\"self_board_id\":" << (self_online ? self_copy.board_id : default_board_id_) << ","
+        << "\"peer_count\":" << peers_copy.size() << ","
+        << "\"updated_at_ms\":" << now_utc_ms() << ","
+        << "\"self\":";
+
+    if (self_online) {
+      append_vehicle_json(oss, self_copy, now_steady);
+    } else {
+      oss << "null";
+    }
+
+    oss << ",\"peers\":[";
+    for (size_t i = 0; i < peers_copy.size(); ++i) {
+      if (i > 0) {
+        oss << ",";
+      }
+      append_vehicle_json(oss, peers_copy[i], now_steady);
+    }
+
+    oss << "],\"vehicles\":[";
+    for (size_t i = 0; i < vehicles.size(); ++i) {
+      if (i > 0) {
+        oss << ",";
+      }
+      append_vehicle_json(oss, vehicles[i], now_steady);
+    }
+    oss << "]}";
+
+    return oss.str();
+  }
+
+  /* 参数 */
+  std::string udp_bind_host_;
+  int udp_port_{SHUTTLE_LOCAL_STATE_UDP_PORT};
+  std::string http_api_host_;
+  int http_api_port_{5001};
+  std::string topic_prefix_;
+  double publish_rate_hz_{5.0};
+  double peer_timeout_sec_{3.0};
+  double local_state_timeout_sec_{2.0};
+  uint16_t default_board_id_{0};
+  uint8_t default_layer_{0};
+  bool qos_reliable_{false};
+
+  /* ROS 2 对象 */
+  uint8_t active_layer_{0};
+  std::string active_topic_;
+  rclcpp::Publisher<shuttle_msgs::msg::ShuttleState>::SharedPtr layer_pub_;
+  rclcpp::Subscription<shuttle_msgs::msg::ShuttleState>::SharedPtr layer_sub_;
+  rclcpp::TimerBase::SharedPtr timer_;
+
+  /* 共享状态 */
+  std::mutex state_mutex_;
+  bool self_has_data_{false};
+  VehicleRecord self_state_;
+  std::map<uint16_t, VehicleRecord> peers_;
+
+  /* 网络线程 */
+  std::atomic<bool> stop_flag_{false};
+  int udp_fd_{-1};
+  int http_listen_fd_{-1};
+  std::thread udp_thread_;
+  std::thread http_thread_;
+};
+
+int main(int argc, char ** argv) {
+  signal(SIGPIPE, SIG_IGN);
+  rclcpp::init(argc, argv);
+  auto node = std::make_shared<ShuttleFleetNode>();
+  rclcpp::spin(node);
+  rclcpp::shutdown();
+  return 0;
+}

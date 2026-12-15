@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  RK3588 Ubuntu 20.04 + ROS 2 Foxy CycloneDDS 多机通信配置模板
+  使用方法（启动前导出环境变量）：
+    export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+    export CYCLONEDDS_URI=file:///path/to/cyclonedds.xml
+    export ROS_DOMAIN_ID=42
+
+  说明：
+  - 默认允许局域网组播自动发现（插网线或 Wi-Fi 开放组播时开箱即用）。
+  - 若现场仓库 Wi-Fi 禁止 UDP 组播导致车之间搜不到，将 AllowMulticast 改为 false，
+    并取消下方 <Peers> 注释，填入同仓库所有穿梭车的 IP 列表即可走单播发现。
+-->
+<CycloneDDS xmlns="https://cdds.io/config" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+            xsi:schemaLocation="https://cdds.io/config https://raw.githubusercontent.com/eclipse-cyclonedds/cyclonedds/master/etc/cyclonedds.xsd">
+  <Domain id="any">
+    <General>
+      <!-- 若工控机有多张网卡（如 eth0 连避障相机、wlan0 连车队 Wi-Fi），强烈建议显式绑定车队网卡名，如 wlan0 -->
+      <NetworkInterfaceAddress>auto</NetworkInterfaceAddress>
+      <AllowMulticast>default</AllowMulticast>
+      <MaxMessageSize>65500B</MaxMessageSize>
+    </General>
+    <Discovery>
+      <ParticipantIndex>auto</ParticipantIndex>
+      <MaxAutoParticipantIndex>64</MaxAutoParticipantIndex>
+      <!--
+      <Peers>
+        <Peer address="172.18.30.101"/>
+        <Peer address="172.18.30.102"/>
+        <Peer address="172.18.30.103"/>
+      </Peers>
+      -->
+    </Discovery>
+  </Domain>
+</CycloneDDS>

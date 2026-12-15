@@ -1,0 +1,3186 @@
+<!DOCTYPE html>
+<html>
+<head lang="en">
+    <meta http-equiv="content-type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<!-- AWP_In_Variable Name='"伸缩叉左"' -->
+<!-- AWP_In_Variable Name='"伸缩叉右"' -->
+<!-- AWP_In_Variable Name='"HMI-伸缩叉初始化"' -->
+<!-- AWP_In_Variable Name='"启动拨叉初始化"' -->
+<!-- AWP_In_Variable Name='"X_JOG_forward"' -->
+<!-- AWP_In_Variable Name='"X_JOG_back"' -->
+<!-- AWP_In_Variable Name='"Y_JOG_左"' -->
+<!-- AWP_In_Variable Name='"Y_JOG_右"' -->
+<!-- AWP_In_Variable Name='"自动模式"' -->
+<!-- AWP_In_Variable Name='"急停=0 enable"' -->
+<!-- AWP_In_Variable Name='"HMI软急停"' -->
+<!-- AWP_In_Variable Name='"JOG定位模式"' -->
+<!-- AWP_In_Variable Name='"左拨叉上"' -->
+<!-- AWP_In_Variable Name='"左拨叉上"' -->
+<!-- AWP_In_Variable Name='"左拨叉下"' -->
+<!-- AWP_In_Variable Name='"右拨叉上"' -->
+<!-- AWP_In_Variable Name='"右拨叉下"' -->
+<!-- AWP_In_Variable Name='"上升"' -->
+<!-- AWP_In_Variable Name='"下降"' -->
+<!-- AWP_In_Variable Name='"MIcontrol 激活"' -->
+<!-- AWP_In_Variable Name='"复位"' -->
+<!-- With these AWP-Statements the variables are allowed to be written to, e.g. by using HTML forms -->
+    <link rel="stylesheet" href="style.css?v=20261214-localtask-1" />
+    <script src="jQuery.js"></script>
+    <!-- <script src="data.js"></script>-->
+    <!-- <script src="time.js"></script> -->
+    <title id="shut1"></title>
+
+
+</head>
+<body>
+    <!-- 标签页导航 --> 
+    <div class="changeTab">
+        <ul>
+            <li><a href="#" onclick="changeTab(1)" class="PLCstring">主页</a></li>
+            <li> <a href="#" onclick="changeTab(2)" class="PLCstring">基础参数</a></li>
+            <li><a href="#" onclick="changeTab(3)" class="PLCstring">系数计算及参数显示</a></li>
+            <li><a href="#" onclick="changeTab(4); return false;">热力地图</a></li>
+            <li><a href="#" class="log-download-entry" onclick="openLogDownload(); return false;">下载日志</a></li>
+        </ul>
+    </div>
+
+    <style type="text/css">
+        .tab {
+            display: none;
+        }
+
+        .changeTab ul {
+            list-style-type: none;
+            margin: 0;
+            padding: 15px 0px;
+            overflow: hidden;
+        }
+
+        .changeTab li {
+            float: left;
+        }
+
+            .changeTab li a {
+                color: black;
+                text-align: center;
+                padding: 14px 16px;
+                text-decoration: none;
+            }
+
+                .changeTab li a:hover {
+                    background-color: #ddd;
+                }
+    </style>
+    <!--  主页 -->
+    <div id="tab1" class="tab">
+        <div id="box">
+            <!--  主页 -->
+            <header class="head">
+                <img src="logo.png" style="position: absolute;">
+                <h2 class="PLCstring">穿梭板监控系统V6.0</h2>
+                <select id="ZPLCselect" name="language">
+                    <option value="0"> &ensp;中文</option>
+                    <option value="1"> &ensp;English</option>
+                </select>
+            </header>
+
+            <h4><img src="ZY.png">&nbsp;<span class="PLCstring">警告：在开始穿梭板运行前，请确保穿梭板行驶区域无人</span></h4>
+            <div id="CenTer">
+                <!-- 基本信息-->
+                <div class="Odiv">
+                    <nav class="Dnav "><span class="PLCstring">基本信息</span><span id="numberspan"></span></nav>
+                    <div class="ODiv1">
+                        <ul class="ODteb11">
+                            <li><span class="DIV_Span PLCstring">序列号</span> <span id="shut" class="DIV_Span1"></span></li>
+                            <li><span class="DIV_Span PLCstring">时间</span> <span id="Oteme" class="DIV_Span1"></span></li>
+                            <li><span class="DIV_Span PLCstring">条码信息</span> <span id="Scan" class="DIV_Span1"></span></li>
+                            <li><span class="DIV_Span PLCstring">日期</span> <span id="divObjet" class="DIV_Span1"></span></li>
+                        </ul>
+                    </div>
+                    <div class="ODiv2">
+                        <div class="Otow1">
+                            <ul class="Oteb2">
+                                <li id="outTan" name='jiting' class="PLCstring">急停</li>
+                                <li id="fuwei" name='fuwei' class="CharRun" onselectstart="return false;">复位</li>
+                                <li id="shuttle" name='jihuo'>未激活</li>
+                                <li id="semushi" name='moshi'>手动</li>
+                                <li id="modeS" name='TcpS'>TCP-Server</li>
+                                <li id="modeC" name='TcpC'>TCP-Client</li>
+                            </ul>
+                        </div>
+                        <div class="Otow2" id="shbao" onclick="del()"></div>
+                    </div>
+                    <div class="State3">
+                        <div class="UDP" id="modeU" name='UDP'>UDP</div>
+                    </div>
+                </div>
+                <!-- 位置状态-->
+                <div class="Odiv">
+                    <nav class="Dnav PLCstring">位置状态</nav>
+                    <div class="State1">
+                        <div class="StaCenter">
+                            <div class="Topout">
+                                <div class="CharRun Tqian" id="setinput1" name='forward' onselectstart="return false;"></div>
+                                <div class="Tqian1" id="xsspan"></div>
+                            </div>
+                            <div class="Centert">
+                                <div class="CharRun LentCent" id="setinput2" name='left' onselectstart="return false;"></div>
+                                <div class="LentCent1" id="xzuos"></div>
+                                <div class="LentCent2"></div>
+                                <div class=" LentCent3" id="xtous"></div>
+                                <div class="CharRun LentCent4" id="setinput3" name='right' onselectstart="return false;"></div>
+                            </div>
+                            <div class="Button">
+                                <div class=" Bhou1" id="xiaspan"></div>
+                                <div class="CharRun Bhou" id="setinput4" name='back' onselectstart="return false;"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="State2">
+                        <div class="CharRun Heng PLCstring" id="setinput5" name='hengxing' onselectstart="return false;">横行</div>
+                        <div class="CharRun Zi PLCstring" id="setinput6" name='zhixing' onselectstart="return false;">直行/放下</div>
+                        <div class="CharRun Ju PLCstring" name='juqi' id="setinput7" onselectstart="return false;">举起</div>
+                        <div class="Staion PLCstring" id="setdingwei" name='dingwei'>定位</div>
+
+                    </div>
+                </div>
+                <!-- 电量状态-->
+                <div class="Odiv" id="Odobject">
+                    <nav class="Dnav PLCstring">电量状态</nav>
+                    <div class="Odc">
+                        <div class="Odcpic">
+                            <div class="odzd" id="Odci"></div>
+                            <div class="odzd_1" id="sdcimg"></div>
+                            <input type="hidden" value="电池已充满" id="dianc">
+
+                        </div>
+                    </div>
+                </div>
+                <!-- 传感器状态-->
+                <div class="Odiv">
+                    <nav class="Dnav PLCstring">传感器状态</nav>
+                    <div id="Suca">
+                        <div class="sCentert">
+                            <!--  <div class="CharRun LentCent" id="teleleftbtn" name='Sleft' onselectstart="return false;"></div>-->
+                            <div class="LentCent2" style="float:none;">
+                                <div class="sctate" id="kreiselement"></div>
+                                <div class="sctate1" id="kreiselement1"></div>
+
+                                <div class="bc1" id="gapL"></div>
+                                <div class="bc2" id="gapR"></div>
+                                <div class="bc3" id="thingL"></div>
+                                <div class="bc4" id="thingR"></div>
+                                <div class="bc5" id="thingC"></div>
+                                <div class="bc6" id="thingT"></div>
+                            </div>
+                            <!--  <div class="CharRun LentCent4" id="telerightbtn"  name='Sright' onselectstart="return false;"></div>-->
+                        </div>
+                        <div class="Scone PLCstring" name='Schushi' id="secha" onselectstart="return false;">顶升初始化</div>
+                    </div>
+                </div>
+                <div id="data" style="display: none"></div>
+
+                <div id="delete" class="delete" style="border:0px solid;width:31%;margin: fixed;height:25%;position:fixed;right: 3.5%;top: 0px;background:#898989;overflow: auto;text-align: left;display: none;">
+                    <ul id="msglist">
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!--  参数设置 -->
+    <div id="tab2" class="tab">
+
+        <div class="container">
+            <div class="login-wrapper">
+                <div class="form-wrapper">
+
+                    <form id="numberForm" method="GET">
+                        <table>
+                            <!-- 第一行 -->
+                            <tr>
+                                <th>穿梭车编号:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number1" name="number1" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button " id="number11" name="number11" value="读 取">
+                                    <input type="submit" class="book_in_button " id="number12" name="number12" value="设 置">
+                                </td>
+                                <th>直行加速度:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number2" name="number2" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button" id="number21" name="number21" value="读 取">
+                                    <input type="submit" class="book_in_button" id="number22" name="number22" value="设 置">
+                                </td>
+                                <th>横行加速度:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number3" name="number3" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button " id="number31" name="number31" value="读 取">
+                                    <input type="submit" class="book_in_button " id="number32" name="number32" value="设 置">
+                                </td>
+                                <th>直行矫正:</th>
+                                <td class="toggle-left">
+                                    <label class="switch">
+                                        <input type="checkbox" id="StraightCorrection" name="StraightCorrection">
+                                        <div class="slider round"></div>
+                                    </label>
+                                </td>
+                            </tr>
+                            <!-- 第二行 -->
+                            <tr>
+                                <th>远端服务器地址:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number5" name="number5" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button " id="number51" name="number51" value="读 取">
+                                    <input type="submit" class="book_in_button " id="number52" name="number52" value="设 置">
+                                </td>
+                                <th>直行减速度:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number6" name="number6" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button" id="number61" name="number61" value="读 取">
+                                    <input type="submit" class="book_in_button" id="number62" name="number62" value="设 置">
+                                </td>
+                                <th>横行减速度:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number7" name="number7" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button " id="number71" name="number71" value="读 取">
+                                    <input type="submit" class="book_in_button " id="number72" name="number72" value="设 置">
+                                </td>
+                                <th>横行矫正:</th>
+                                <td class="toggle-left">
+                                    <label class="switch">
+                                        <input type="checkbox" id="TransverseCorrection" name="TransverseCorrection">
+                                        <div class="slider round"></div>
+                                    </label>
+                                </td>
+                            </tr>
+
+                            <!-- 第三行 -->
+                            <tr>
+                                <th>远端接收端口号:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number9" name="number9" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button " id="number91" name="number91" value="读 取">
+                                    <input type="submit" class="book_in_button " id="number92" name="number92" value="设 置">
+                                </td>
+                                <th>直行定位速度:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number10" name="number10" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button" id="number101" name="number101" value="读 取">
+                                    <input type="submit" class="book_in_button" id="number102" name="number102" value="设 置">
+                                </td>
+                                <th>横行定位速度:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number011" name="number011" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button " id="number111" name="number111" value="读 取">
+                                    <input type="submit" class="book_in_button " id="number112" name="number112" value="设 置">
+                                </td>
+                                <th>直行防撞:</th>
+                                <td class="toggle-left">
+                                    <label class="switch">
+                                        <input type="checkbox" id="ZCollisionSwitch" name="ZCollisionSwitch">
+                                        <div class="slider round"></div>
+                                    </label>
+                                </td>
+                            </tr>
+
+                            <!-- 第四行 -->
+                            <tr>
+                                <th>远端上传端口号:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number013" name="number013" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button " id="number131" name="number131" value="读 取">
+                                    <input type="submit" class="book_in_button " id="number132" name="number132" value="设 置">
+                                </td>
+                                <th>直行点动速度:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number014" name="number014" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button" id="number141" name="number141" value="读 取">
+                                    <input type="submit" class="book_in_button" id="number142" name="number142" value="设 置">
+                                </td>
+                                <th>横行点动速度:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number015" name="number015" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button " id="number151" name="number151" value="读 取">
+                                    <input type="submit" class="book_in_button " id="number152" name="number152" value="设 置">
+                                </td>
+                                <th>横行防撞:</th>
+                                <td class="toggle-left">
+                                    <label class="switch">
+                                        <input type="checkbox" id="HCollisionSwitch" name="HCollisionSwitch">
+                                        <div class="slider round"></div>
+                                    </label>
+                                </td>
+                            </tr>
+
+                            <!-- 第五行 -->
+                            <tr>
+                                <th>检测提升机:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number021" name="number021" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button" id="number211" name="number211" value="读 取">
+                                    <input type="submit" class="book_in_button" id="number212" name="number212" value="设 置">
+                                </td>
+
+                                <th>直行最大速度:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number018" name="number018" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button" id="number181" name="number181" value="读 取">
+                                    <input type="submit" class="book_in_button" id="number182" name="number182" value="设 置">
+                                </td>
+                                <th>横行最大速度:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number019" name="number019" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button" id="number191" name="number191" value="读 取">
+                                    <input type="submit" class="book_in_button" id="number192" name="number192" value="设 置">
+                                </td>
+                                <th>工厂测试:</th>
+                                <td class="toggle-left">
+                                    <label class="switch">
+                                        <input type="checkbox" id="Factorytest" name="Factorytest">
+                                        <div class="slider round"></div>
+                                    </label>
+                                </td>
+
+                            </tr>
+
+                            <!-- 第六行 -->
+                            <tr>
+                                <th>脚本运行:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number017" name="number017" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button " id="number171" name="number171" value="读 取">
+                                    <input type="submit" class="book_in_button " id="number172" name="number172" value="设 置">
+                                </td>
+                                <th>直行编码器容差:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number022" name="number022" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button " id="number221" name="number221" value="读 取">
+                                    <input type="submit" class="book_in_button " id="number222" name="number222" value="设 置">
+                                </td>
+                                <th>横行编码器容差:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number023" name="number023" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button" id="number231" name="number231" value="读 取">
+                                    <input type="submit" class="book_in_button" id="number232" name="number232" value="设 置">
+                                </td>
+                                <th>关闭孔定位:</th>
+                                <td class="toggle-left">
+                                    <label class="switch">
+                                        <input type="checkbox" id="HolePositioning" name="HolePositioning">
+                                        <div class="slider round"></div>
+                                    </label>
+                                </td>
+
+                            </tr>
+
+                            <!-- 第七行 -->
+                            <tr>
+                                <th>RFID芯片数据:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number016" name="number016" value="" class="number smaller-font" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button " id="number161" name="number161" value="读 取">
+                                    <input type="submit" class="book_in_button " id="number162" name="number162" value="设 置">
+                                </td>
+
+                                <th>直行编码器系数:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number026" name="number026" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button" id="number261" name="number261" value="读 取">
+                                    <input type="submit" class="book_in_button" id="number262" name="number262" value="设 置">
+                                </td>
+                                <th>横行编码器系数:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number027" name="number027" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button " id="number271" name="number271" value="读 取">
+                                    <input type="submit" class="book_in_button " id="number272" name="number272" value="设 置">
+                                </td>
+                                <th>预留开关1:</th>
+                                <td class="toggle-left">
+                                    <label class="switch">
+                                        <input type="checkbox" id="HolePositioning1" name="HolePositioning1">
+                                        <div class="slider round"></div>
+                                    </label>
+                                </td>
+
+                            </tr>
+
+                            <!-- 第八行 -->
+                            <tr>
+                                <th>顶升电机最大转速:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number031" name="number031" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button " id="number311" name="number311" value="读 取">
+                                    <input type="submit" class="book_in_button " id="number312" name="number312" value="设 置">
+                                </td>
+                                <th>直行重载位移系数:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number029" name="number029" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button" id="number291" name="number291" value="读 取">
+                                    <input type="submit" class="book_in_button" id="number292" name="number292" value="设 置">
+                                </td>
+                                <th>横行重载位移系数:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number030" name="number030" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button " id="number301" name="number301" value="读 取">
+                                    <input type="submit" class="book_in_button " id="number302" name="number302" value="设 置">
+                                </td>
+                                <th>预留开关2:</th>
+                                <td class="toggle-left">
+                                    <label class="switch">
+                                        <input type="checkbox" id="HolePositioning2" name="HolePositioning2">
+                                        <div class="slider round"></div>
+                                    </label>
+                                </td>
+
+                            </tr>
+
+                            <!-- 第九行 -->
+                            <tr>
+                                <th>切横行电机旋转圈数:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number4" name="number4" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button" id="number41" name="number41" value="读 取">
+                                    <input type="submit" class="book_in_button" id="number42" name="number42" value="设 置">
+                                </td>
+
+                                <th>切直行电机旋转圈数:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number8" name="number8" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button" id="number81" name="number81" value="读 取">
+                                    <input type="submit" class="book_in_button" id="number82" name="number82" value="设 置">
+                                </td>
+                                <th>切举起电机旋转圈数:</th>
+                                <td>
+                                    <input type="text" maxlength="30" id="number012" name="number012" value="" class="number" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />
+                                    <input type="submit" class="book_in_button" id="number121" name="number121" value="读 取">
+                                    <input type="submit" class="book_in_button" id="number122" name="number122" value="设 置">
+                                </td>
+                            </tr>
+                        </table>
+                    </form>
+                    <div id="display"></div>
+                </div>
+            </div>
+        </div>
+
+
+    </div>
+    <div id="tab3" class="tab">
+        <form id="numberForm3" name="numberForm3" method="GET" enctype="multipart/form-data">
+            <div class="container">
+                <div class="login-wrapper3">
+                    <!-- 左侧容器：包含左上和左下模块 -->
+                    <div class="left-modules">
+                        <!-- 左上模块 -->
+                        <div class="tab3-module top-module">
+                            <h3 class="module-title">直行系数计算</h3>
+                            <table>
+                                <tr>
+                                    <th style="width: 120px; padding: 8px 5px; text-align: left; vertical-align: middle; white-space: nowrap;">直行目标距离:&nbsp;</th>
+                                    <td>
+                                        <input type="text" maxlength="30" id="number032" name="number032" value="" class="numbertop" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />&nbsp;
+                                        <input type="submit" class="book_in_buttontop " id="number321" name="number321" value="确定写入">
+                                    </td>
+                                </tr>
+                            </table>
+                            <div class="button-rowtop">
+                                <button type="button" class="custom-buttontop" onclick="generateData1(this)" id="number033" name="number033">主动轮编码器</button>
+                                <input type="text" class="custom-textboxtop" id="number331" name="number331" autocomplete="off">
+                                <button type="button" class="custom-buttontop" onclick="generateData2(this)" id="number034" name="number034">主动轮原系数</button>
+                                <input type="text" class="custom-textboxtop" id="number341" name="number341" autocomplete="off">
+                            </div>
+                            <div class="button-rowtop">
+                                <button type="button" class="custom-buttontop" onclick="generateData3(this)" id="number035" name="number035">生成主动轮系数</button>
+                                <input type="text" class="custom-textboxtop" id="number351" name="number351" autocomplete="off">
+                                <input type="submit" class="book_in_buttontop" id="number352" name="number352" value="确定写入">
+                                <!--<div class="radio-group" id="group">
+                                    <label>WM伺服/LS伺服&nbsp;<input type="radio" name="receive" value="0" checked></label>
+                                    <label>EBM伺服&nbsp;<input type="radio" name="receive" value="1"></label>
+                                </div>-->
+                                <p id="result"></p>
+                            </div>
+                        </div>
+
+                        <!-- 左下模块 -->
+                        <div class="tab3-module bottom-module">
+                            <h3 class="module-title">横行系数计算</h3>
+                            <table>
+                                <tr>
+                                    <th class="straight-distance-th">横行目标距离:&nbsp;</th>
+                                    <td>
+                                        <input type="text" maxlength="30" id="number036" name="number036" value="" class="numberbottom" autoCheck="blank" autoWarn="不能为空" autocomplete="off" />&nbsp;
+                                        <input type="submit" class="book_in_buttonbottom " id="number361" name="number361" value="确定写入">
+                                    </td>
+                                </tr>
+                            </table>
+                            <div class="button-rowbottom">
+                                <button type="button" class="custom-buttonbottom" onclick="generateData4(this)" id="number037" name="number037">主动轮编码器</button>
+                                <input type="text" class="custom-textboxbottom" id="number371" name="number371" autocomplete="off">
+                                <button type="button" class="custom-buttonbottom" onclick="generateData5(this)" id="number038" name="number038">主动轮原系数</button>
+                                <input type="text" class="custom-textboxbottom" id="number381" name="number381" autocomplete="off">
+                            </div>
+                            <div class="button-rowbottom">
+                                <button type="button" class="custom-buttonbottom" onclick="generateData6(this)" id="number039" name="number039">生成主动轮系数</button>
+                                <input type="text" class="custom-textboxbottom" id="number391" name="number391" autocomplete="off">
+                                <input type="submit" class="book_in_buttonbottom" id="number392" name="number392" value="确定写入">
+                                <!--<div class="radio-groupH" id="groupH">
+                                    <label>WM伺服/LS伺服&nbsp;<input type="radio" name="receiveH" value="0" checked></label>
+                                    <label>EBM伺服&nbsp;<input type="radio" name="receiveH" value="1"></label>
+                                </div>-->
+                                <p id="result"></p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 右侧模块 -->
+                    <div class="tab3-module right-module">
+                        <h3 class="module-title">系统状态</h3>
+                        <div class="OD2">
+                            <ul class="ODt2">
+                                <li>
+                                    <span class="DIV_Span2 ">电芯压差：</span>
+                                    <span id="voltage" class="DIV_Span3"></span>
+                                </li>
+                                <li>
+                                    <span class="DIV_Span2 ">电池温度：</span>
+                                    <span id="temperature" class="DIV_Span3"></span>
+                                </li>
+                            </ul>
+                        </div>
+                        <div class="button-row">
+                            <button type="button" class="custom-button" id="number040" name="number040">取放货次数</button>
+                            <input type="text" class="custom-textbox" readonly id="number401" name="number401">
+                        </div>
+                        <div class="button-row">
+                            <button type="button" class="custom-button" id="number041" name="number041">直行里程</button>
+                            <input type="text" class="custom-textbox" readonly id="number411" name="number411">
+                        </div>
+                        <div class="button-row">
+                            <button type="button" class="custom-button" id="number042" name="number042">横行里程</button>
+                            <input type="text" class="custom-textbox" readonly id="number421" name="number421">
+                        </div>
+                        <div class="button-row">
+                            <button type="button" class="custom-button" id="number043" name="number043">直行横行切换次数</button>
+                            <input type="text" class="custom-textbox" readonly id="number431" name="number431">
+                        </div>
+                        <div class="button-row">
+                            <button type="button" class="custom-button" id="number044" name="number044">直行举起切换次数</button>
+                            <input type="text" class="custom-textbox" readonly id="number441" name="number441">
+                        </div>
+                        <div class="button-row">
+                            <button type="button" class="custom-button" id="number045" name="number045">横行举起切换次数</button>
+                            <input type="text" class="custom-textbox" readonly id="number451" name="number451">
+                        </div>
+                        <div class="button-row">
+                            <button type="button" class="custom-button" id="number046" name="number046">顶升编码器值</button>
+                            <input type="text" class="custom-textbox" readonly id="number461" name="number461">
+                        </div>
+                        <div id="display"></div>
+                    </div>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    <div id="tab4" class="tab">
+        <div class="heatmap-panel">
+            <div class="heatmap-toolbar">
+                <h3>信号热力与多车轨迹地图</h3>
+                <label for="heatmapLayer">层数</label>
+                <select id="heatmapLayer" disabled></select>
+                <button type="button" id="heatmapRefresh">刷新</button>
+                <label class="fleet-follow-toggle" title="本车换层时自动切换显示到本车当前楼层">
+                    <input type="checkbox" id="fleetFollowLayer" checked />
+                    <span>跟随本车楼层</span>
+                </label>
+                <span class="heatmap-colorbar" aria-hidden="true"></span>
+                <span id="heatmapLegend"></span>
+                <span class="heatmap-gray-key">灰色：未采集</span>
+                <span class="fleet-legend-item"><i class="fleet-line-swatch swatch-pes"></i>PES 下发轨迹</span>
+                <span class="fleet-legend-item"><i class="fleet-line-swatch swatch-self"></i>车端自主轨迹</span>
+            </div>
+            <div id="heatmapMeta" class="heatmap-meta">等待加载</div>
+            <div id="heatmapPosition" class="heatmap-meta">车辆上报点位：等待上报</div>
+            <div id="heatmapConfigState" class="heatmap-meta"></div>
+            <div id="fleetMeta" class="fleet-meta">同层多车同步：等待连接 ROS 2 节点...</div>
+            <div id="fleetCards" class="fleet-cards"></div>
+            <div class="heatmap-note">正常作业到位后记录；数值为最近成功采集值，未到过的点不会自动补齐。红框和“有货”标签表示有货；本车以深蓝标记，同层他车以紫色标记；蓝线为 PES 下发轨迹，橙线为车端自主轨迹。X 从上到下、Y 从左到右。</div>
+            <div id="heatmapStatus" class="heatmap-status" role="status"></div>
+            <div class="heatmap-scroll">
+                <div id="heatmapStage" class="heatmap-stage">
+                    <div id="heatmapGrid" class="heatmap-grid"></div>
+                    <svg id="fleetOverlay" class="fleet-overlay" aria-hidden="true"></svg>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 日志下载弹窗 ==================== -->
+    <div id="logDownloadMask" class="log-mask" style="display: none;">
+        <div class="log-dialog" role="dialog" aria-modal="true" aria-labelledby="logDialogTitle">
+            <div class="log-dialog-header">
+                <span id="logDialogTitle">日志文件下载</span>
+                <span class="log-dialog-close" onclick="closeLogDownload()" title="关闭">&times;</span>
+            </div>
+            <div class="log-dialog-tip">目录：logs/&nbsp;&nbsp;仅显示 linux_shuttle.log 及其轮转文件</div>
+            <div id="logFileList" class="log-file-list">
+                <div class="log-empty">正在读取日志列表...</div>
+            </div>
+            <div class="log-dialog-footer">
+                <span id="logListSummary" class="log-summary"></span>
+                <span class="log-dialog-actions">
+                    <button type="button" class="log-btn" onclick="loadLogFiles()">刷新</button>
+                    <button type="button" class="log-btn log-btn-primary" onclick="closeLogDownload()">关闭</button>
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <script src="heatmap.js?v=20261212-fleet-2"></script>
+    <script type="text/javascript">
+
+
+
+        // 获取表单元素
+        const form = document.getElementById('numberForm');
+
+        // 监听表单提交事件
+        form.addEventListener('submit', function (event) {
+            // 阻止默认的表单提交行为
+            event.preventDefault();
+
+        });
+
+        // 获取表单元素
+        const form3 = document.getElementById('numberForm3');
+        // 监听表单提交事件
+        form3.addEventListener('submit', function (event) {
+            // 阻止默认的表单提交行为
+            event.preventDefault();
+
+        });
+
+        function changeTab(tabNumber) {
+            var tabs = document.getElementsByClassName("tab");
+            for (var i = 0; i < tabs.length; i++) {
+                tabs[i].style.display = "none";
+            }
+
+            var activeTab = document.getElementById("tab" + tabNumber);
+            if (!activeTab) {
+                console.error("找不到ID为tab" + tabNumber + "的元素");
+                return;
+            }
+            activeTab.style.display = "block";
+            if (tabNumber === 4) ShuttleHeatmap.open();
+            else ShuttleHeatmap.close();
+
+            // 处理表头显示逻辑
+            if (tabNumber === 2 || tabNumber === 3) {
+                // 使用更可靠的选择方式
+                var box = activeTab.querySelector('#box') || activeTab;
+                if (!box) {
+                    console.error("在tab" + tabNumber + "中找不到#box元素");
+                    return;
+                }
+
+                // 检查是否已添加表头，避免重复添加
+                var existingHead = box.querySelector('.head');
+                if (!existingHead) {
+                    console.log("为tab" + tabNumber + "创建表头");
+
+                    // 获取tab1中的head作为模板，复制其样式和结构
+                    var tab1Head = document.querySelector('#tab1 .head');
+                    if (tab1Head) {
+                        // 克隆tab1的head元素（深度克隆，包含所有子元素）
+                        var header = tab1Head.cloneNode(true);
+
+                        // 移除语言选择器（如果存在）
+                        var langSelect = header.querySelector('#ZPLCselect');
+                        if (langSelect) {
+                            langSelect.remove();
+                        }
+                    } else {
+                        // 如果tab1中没有head，则创建默认表头（确保样式类一致）
+                        var header = document.createElement('header');
+                        header.className = 'head'; // 确保使用与tab1相同的类名
+                    }
+
+                    // 确保样式正确应用
+                    header.style.display = "block";
+
+                    // 确保内部元素结构和样式类与tab1一致
+                    if (!header.querySelector('img')) {
+                        var img = document.createElement('img');
+                        img.src = "logo.png";
+                        img.style.cssText = "position: absolute;"; // 复制tab1中img的样式
+                        header.appendChild(img);
+                    }
+
+                    if (!header.querySelector('h2.PLCstring')) {
+                        var title = document.createElement('h2');
+                        title.className = 'PLCstring'; // 确保使用相同的样式类
+                        title.textContent = "穿梭板监控系统V6.0";
+                        header.appendChild(title);
+                    }
+
+                    // 将表头添加到box的最前面
+                    if (box.firstChild) {
+                        box.insertBefore(header, box.firstChild);
+                    } else {
+                        box.appendChild(header);
+                    }
+                } else {
+                    // 确保已有表头可见
+                    existingHead.style.display = "block";
+                }
+            }
+
+            // 强制显示所有表头（兼容jQuery和原生JS）
+            if (window.jQuery) {
+                $('.head').show();
+            } else {
+                document.querySelectorAll('.head').forEach(head => {
+                    head.style.display = "block";
+                });
+            }
+
+            // 背景颜色切换逻辑
+            if (tabNumber === 2 || tabNumber === 3) {
+                document.body.style.background = "#aaabae";
+            } else {
+                document.body.style.background = "#898989";
+            }
+        }
+
+
+
+
+        $.each($('.CharRun'), function (index) {
+            $(this).on('touchstart', function () {
+
+                request($(this).attr("name"), '1');
+                loadXMLDoc(req_url, function () { });
+                event.stopPropagation();
+                return false;
+
+            });
+            $(this).on('touchend', function () {
+                request($(this).attr("name"), '0');
+                loadXMLDoc(req_url, function () { });
+                event.stopPropagation();
+                return false;
+
+            });
+        });
+        var StarAll = ["主页", "基础参数", "系数计算及参数显示", "穿梭板监控系统V6.0", "警告：在开始穿梭板运行前，请确保穿梭板行驶区域无人",
+            "基本信息", "序列号", "时间", "条码信息", "日期", "急停", "位置状态", "横行", "直行/放下", "举起", "定位", "电量状态", "传感器状态", "顶升初始化",
+        ]
+        var StarAllEng = ["Home page", "Basic parameters", "Coefficient calculation and parameter display", "Shuttle plate SystemV6.0", "WARNING! Before you start any action with the shuttle make sure that nobody is inside the driving area.",
+            "Basic Information", "ProjectName", "Time", "SerialNumber", "Date", "Stop", "Position Status", "Cross", "Straight/Down", "UP", "Positioning", "State of Charge", "State of Sensor", "Gripping Init",
+        ]
+        var ZPLCselect = document.getElementById('ZPLCselect');
+        var PLCstring = document.getElementsByClassName('PLCstring');
+        ZPLCselect.onclick = function (event) {
+            EngLish();
+            show(all);
+        };
+        EngLish();
+        function EngLish() {
+            var ZPLCVlue = document.getElementById('ZPLCselect').value;
+            PLCstring.innerHTML = "";
+            if (ZPLCVlue == 0) {
+                for (var i = 0; i < PLCstring.length; i++) {
+                    PLCstring[i].innerHTML = StarAll[i];
+                }
+            } else {
+                for (var i = 0; i < PLCstring.length; i++) {
+                    PLCstring[i].innerHTML = StarAllEng[i];
+                }
+            }
+        }
+        var CharRun = document.getElementsByClassName('CharRun');
+        var outTan = document.getElementById('outTan');
+        var semushi = document.getElementById('semushi');
+        var shuttle = document.getElementById('shuttle');
+        var shuosha = document.getElementById('shuosha');
+        var secha = document.getElementById('secha');
+        var setdingwei = document.getElementById('setdingwei');
+
+        var rootdiv = document.getElementById('box');
+        /*手机版全局变量*/
+        var m = Math;
+        var isTouchPad = (/hp-tablet/gi).test(navigator.appVersion);
+        var hasTouch = 'ontouchstart' in window && !isTouchPad;
+        var STdown = hasTouch ? 'touchstart' : 'mousedown';
+        var ENup = hasTouch ? 'touchend' : 'mouseup';
+        // var Out = hasTouch ? 'touchend' : 'mouseout';
+        /******************************************告警弹框打开 关闭**********************************************/
+        var msgshowflag = 0;
+        function del() {
+            if (msgshowflag == 0) {
+                /* 显示 */
+                msgshowflag = 1;
+                document.getElementById("delete").style.display = "block";
+                //  document.getElementById('delete').style = "display: block;";
+                //  document.getElementById("delete").style.display = "table";
+                // document.getElementById('delete').setAttribute("style", "display: block;");
+            }
+            else if (msgshowflag == 1) {
+                /* 隐藏 */
+                msgshowflag = 0;
+                document.getElementById("delete").style.display = "none";
+            }
+
+        }
+
+        /******************************************数据发送函数**********************************************/
+        var req_url;
+        function request(variable, fieldId) {
+           // req_url = "/WebCtl.cgi?" + variable + "=" + fieldId + "&" + Math.random();
+               // 修复：随机数拼接为合法key（如_r=随机数），避免无效key
+             req_url = "/WebCtl.cgi?" + variable + "=" + fieldId + "&_r=" + Math.random();
+
+        }
+
+        var xmlhttp;
+        function loadXMLDoc(url, cfunc) {
+            if (window.XMLHttpRequest) {
+                xmlhttp = new XMLHttpRequest();
+                xmlhttp.responseType = "arraybuffer";
+            }
+            else {
+                xmlhttp = new ActiveXObject("Microsoft.XMLHTTP");
+                xmlhttp.responseType = "arraybuffer";
+            }
+            xmlhttp.onreadystatechange = cfunc;
+            xmlhttp.open("GET", url, true);
+            xmlhttp.send();
+        }
+
+        /*中英文*/
+        ZPLCselect.onchange = function (event) {
+            var ZPLCselect = document.getElementById('ZPLCselect').value;
+            if (ZPLCselect == '0') {
+                request(event.target.getAttribute("name"), '0');
+                loadXMLDoc(req_url, function () { });
+            } else {
+                request(event.target.getAttribute("name"), '1');
+                loadXMLDoc(req_url, function () { });
+            }
+        };
+        /******************************************按钮发送**********************************************/
+        var get_data;
+        var allData;
+
+        //阻止事件冒泡
+        //不仅仅要stopPropagation，还要preventDefault
+        function pauseEvent(e) {
+            if (e.stopPropagation) e.stopPropagation();
+            if (e.preventDefault) e.preventDefault();
+            e.cancelBubble = true;
+            e.returnValue = false;
+            return false;
+        }
+        /*小车行走/操控拨叉和伸缩叉按 */
+        /* 按下松开操作*/
+        for (var i = 0; i < CharRun.length; i++) {
+            if (window.screen.width > 768) {
+                CharRun[i].onmousedown = function () {
+                    request(event.target.getAttribute("name"), '1');
+                    loadXMLDoc(req_url, function () { });
+                };
+                CharRun[i].onmouseup = function (ev) {
+                    request(event.target.getAttribute("name"), '0');
+                    loadXMLDoc(req_url, function () { });
+                    var e = ev || window.event;
+                    pauseEvent(e);
+                };
+                CharRun[i].onmouseout = function (ev1) {
+                    request(event.target.getAttribute("name"), '0');
+                    loadXMLDoc(req_url, function () { });
+                    var e1 = ev1 || window.event;
+                    pauseEvent(e1);
+                };
+
+
+                /*PC按下松开操作
+                CharRun[i].onmousedown=function(event){
+                    request(event.target.getAttribute("name"), '1');
+                    loadXMLDoc(req_url,function() {});
+                    this.onmouseup=function(){
+                        request(event.target.getAttribute("name"), '0');
+                        loadXMLDoc(req_url,function() {});
+                    };
+                  /*  this.onmouseout=function(){
+                        request(event.target.getAttribute("name"), '0');
+                        loadXMLDoc(req_url,function() {});
+                    };
+                   this.onmouseleave=function(){
+                        request(event.target.getAttribute("name"), '0');
+                        loadXMLDoc(req_url,function() {});
+                    };
+                };
+                */
+            } else {
+                /*手机版按下松开操作
+                CharRun[i].addEventListener(STdown, function (e) {
+                    request(event.target.getAttribute("name"), '1');
+                    loadXMLDoc(req_url,function() {});
+                }, false);
+                CharRun[i].addEventListener(ENup, function (ev2) {
+                    request(event.target.getAttribute("name"), '0');
+                    loadXMLDoc(req_url,function() {});
+                    var e2=ev2||window.event;
+                    pauseEvent(e2);
+                }, false);*/
+                /*  CharRun[i].addEventListener(Out, function (e) {
+                      request(event.target.getAttribute("name"), '0');
+                      loadXMLDoc(req_url,function() {});
+                  }, false);*/
+            }
+        }
+
+        //1 穿梭车编码 0x12
+        number11.onmousedown = function (event) {
+
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number1 = document.getElementById('number1');
+            var rec = allData[120] << 8 | allData[121]
+            number1.value = rec;
+        };
+
+        number12.onmousedown = function (event) {
+            var number1 = document.getElementById('number1').value;//获取文本框中数据
+            // 数据转为数组[1,2,3,4]
+           
+            request(event.target.getAttribute("name"), number1);
+            loadXMLDoc(req_url, function () { });
+        };
+
+        //2 直行加速度
+        number21.onmousedown = function (event) {
+
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number2 = document.getElementById('number2');
+            var rec = allData[122];
+            number2.value = rec / 10;
+        };
+
+        number22.onmousedown = function (event) {
+            var number2 = document.getElementById('number2').value;//获取文本框中数据
+          
+            request(event.target.getAttribute("name"), number2 * 10);
+            loadXMLDoc(req_url, function () { });
+
+        };
+        //3  横行加速度
+        number31.onmousedown = function (event) {
+
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number3 = document.getElementById('number3');
+            var rec = allData[123];
+            number3.value = rec / 10;
+        };
+
+        number32.onmousedown = function (event) {
+            var number3 = document.getElementById('number3').value;//获取文本框中数据
+            
+            request(event.target.getAttribute("name"), number3 * 10);
+            loadXMLDoc(req_url, function () { });
+
+        };
+        //4 切横行电机旋转圈数 直行脉冲数
+        number41.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number4 = document.getElementById('number4');
+            var rec = allData[124] << 16 | allData[125] << 8 | allData[126]
+            number4.value = rec;
+        };
+
+        number42.onmousedown = function (event) {
+            var number4 = document.getElementById('number4').value;//获取文本框中数据
+            const rec = number4;
+            allData[124] = rec >> 16;
+            allData[125] = rec >> 8;
+            allData[126] = rec;
+            request(event.target.getAttribute("name"), number4);
+            loadXMLDoc(req_url, function () { });
+        };
+
+        //  5  远端服务器IP
+        number51.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number5 = document.getElementById('number5');
+            var allArr = [allData[127], allData[128], allData[129], allData[130]];
+            number5.value = allArr.join(".");
+        };
+        number52.onmousedown = function (event) {
+            var number5 = document.getElementById('number5').value;//获取文本框中数据
+            // 数据转为数组[1,2,3,4]
+            const arr = number5.split('.')
+            allData[127] = (parseInt(arr[0], 10) || 0) & 0xFF
+            allData[128] = (parseInt(arr[1], 10) || 0) & 0xFF
+            allData[129] = (parseInt(arr[2], 10) || 0) & 0xFF
+            allData[130] = (parseInt(arr[3], 10) || 0) & 0xFF
+            // 修复：JS 位运算结果是 32 位有符号整数，首段 >= 128 时打包值会变成负数，
+            // 传到 C 库后（AArch64 的 FCVTZU）负 double 转 unsigned 会饱和成 0，
+            // 导致 remoteip 被写成 [0,0,0,0]（0.0.0.0）。
+            // 末尾的 >>> 0 把结果转回无符号 32 位，保证 0 ~ 4294967295 正确下发。
+            number5 = (allData[127] << 24 | allData[128] << 16 | allData[129] << 8 | allData[130]) >>> 0
+            request(event.target.getAttribute("name"), number5);
+            loadXMLDoc(req_url, function () { });
+        };
+        //6  直行减速度
+        number61.onmousedown = function (event) {
+
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number6 = document.getElementById('number6');
+            var rec = allData[131];
+            number6.value = rec / 10;
+        };
+
+        number62.onmousedown = function (event) {
+            var number6 = document.getElementById('number6').value;//获取文本框中数据
+            const arr = number6
+            allData[131] = arr[0] || 0
+            request(event.target.getAttribute("name"), number6 * 10);
+            loadXMLDoc(req_url, function () { });
+
+        };
+        //7 横行减速度
+        number71.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number7 = document.getElementById('number7');
+            var rec = allData[132];
+            number7.value = rec / 10;
+        };
+
+        number72.onmousedown = function (event) {
+            var number7 = document.getElementById('number7').value;//获取文本框中数据
+            const arr = number7
+            allData[132] = arr[0] || 0
+            request(event.target.getAttribute("name"), number7 * 10);
+            loadXMLDoc(req_url, function () { });
+
+        };
+
+        //8 切直行电机旋转圈数 横行脉冲数
+        number81.onmousedown = function (event) {
+
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number8 = document.getElementById('number8');
+            var rec = allData[133] << 16 | allData[134] << 8 | allData[135]
+            number8.value = rec;
+        };
+
+        number82.onmousedown = function (event) {
+            var number8 = document.getElementById('number8').value;//获取文本框中数据
+            const rec = number8;
+            allData[133] = rec >> 16;
+            allData[134] = rec >> 8;
+            allData[135] = rec;
+            request(event.target.getAttribute("name"), number8);
+            loadXMLDoc(req_url, function () { });
+        };
+        //9 远端接收端口号
+        number91.onmousedown = function (event) {
+
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number9 = document.getElementById('number9');
+            var rec = allData[136] << 8 | allData[137]
+            number9.value = rec;
+        };
+
+        number92.onmousedown = function (event) {
+            var number9 = document.getElementById('number9').value;//获取文本框中数据
+            // 数据转为数组[1,2,3,4]
+            const rec = number9
+            allData[136] = rec >> 8;
+            allData[137] = rec;
+            request(event.target.getAttribute("name"), number9);
+            loadXMLDoc(req_url, function () { });
+        };
+        //10直行定位速度
+        number101.onmousedown = function (event) {
+
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number10 = document.getElementById('number10');
+            var rec = allData[138] << 8 | allData[139];
+            number10.value = rec / 10000;
+        };
+
+        number102.onmousedown = function (event) {
+            var number10 = document.getElementById('number10').value;//获取文本框中数据
+            const arr = number10
+            allData[138] = arr[0] || 0
+            allData[139] = arr[1] || 0
+            request(event.target.getAttribute("name"), number10 * 10000);
+            loadXMLDoc(req_url, function () { });
+        };
+
+        //11 横行定位速度
+        number111.onmousedown = function (event) {
+
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number011 = document.getElementById('number011');
+            var rec = allData[140] << 8 | allData[141];
+            number011.value = rec / 10000;
+        };
+
+        number112.onmousedown = function (event) {
+            var number011 = document.getElementById('number011').value;//获取文本框中数据
+            const arr = number011
+            allData[140] = arr[0] || 0
+            allData[141] = arr[1] || 0
+            request(event.target.getAttribute("name"), number011 * 10000);
+            loadXMLDoc(req_url, function () { });
+
+        };
+
+        //12 切举起电机旋转圈数 举起脉冲数
+        number121.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number012 = document.getElementById('number012');
+            var rec = allData[142] << 16 | allData[143] << 8 | allData[144]
+            number012.value = rec;
+        };
+
+        number122.onmousedown = function (event) {
+            var number012 = document.getElementById('number012').value;//获取文本框中数据
+            const rec = number012;
+            allData[142] = rec >> 16;
+            allData[143] = rec >> 8;
+            allData[144] = rec;
+            request(event.target.getAttribute("name"), number012);
+            loadXMLDoc(req_url, function () { });
+
+        };
+
+        //13 远端上传端口号
+        number131.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number013 = document.getElementById('number013');
+            var rec = allData[145] << 8 | allData[146]
+            number013.value = rec;
+        };
+
+        number132.onmousedown = function (event) {
+            var number013 = document.getElementById('number013').value;//获取文本框中数据
+            // 数据转为数组[1,2,3,4]
+            const rec = number013
+            allData[145] = rec >> 8;
+            allData[146] = rec;
+            request(event.target.getAttribute("name"), number013);
+            loadXMLDoc(req_url, function () { });
+        };
+
+        //14 直行点动转速
+        number141.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number014 = document.getElementById('number014');
+            var rec = allData[147];
+            number014.value = rec / 10;
+        };
+
+        number142.onmousedown = function (event) {
+            var number014 = document.getElementById('number014').value;//获取文本框中数据
+            const arr = number014
+            allData[147] = arr[0] || 0
+            request(event.target.getAttribute("name"), number014 * 10);
+            loadXMLDoc(req_url, function () { });
+
+        };
+        //15 横行点动转速
+        number151.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number015 = document.getElementById('number015');
+            var rec = allData[148];
+            number015.value = rec / 10;
+        };
+
+        number152.onmousedown = function (event) {
+            var number015 = document.getElementById('number015').value;//获取文本框中数据
+            const arr = number015
+            allData[148] = arr[0] || 0
+            request(event.target.getAttribute("name"), number015 * 10);
+            loadXMLDoc(req_url, function () { });
+
+        };
+        //16  rfid芯片数据
+	number161.onmousedown = function (event) {
+    	    request(event.target.getAttribute("name"), '1');
+    	    loadXMLDoc(req_url, function () { });
+    	    var number016 = document.getElementById('number016');
+
+   	     // 获取四个数据
+   	    var rec0 = allData[149];
+   	    var rec1 = allData[150];
+    	    var rec2 = allData[151];
+   	    var rec3 = allData[152];
+
+    	    // 直接显示原始数字，不需要补零（IP 格式不需要 3 位）
+   	    number016.value = `${rec0}-${rec1}-${rec2}-${rec3}`;
+	};
+
+	number162.onmousedown = function (event) {
+    	    var number016 = document.getElementById('number016').value; //获取文本框中数据
+    	    const arr = number016.split('-');
+
+    	    // ✅ 修复1：必须转成整数！！！（核心修复）
+   	    allData[149] = parseInt(arr[0]) || 0;
+    	    allData[150] = parseInt(arr[1]) || 0;
+    	    allData[151] = parseInt(arr[2]) || 0;
+    	    allData[152] = parseInt(arr[3]) || 0;
+
+    	    // ✅ 修复2：位运算安全（数字参与运算）
+   	     var number016Value = 
+            (allData[149] & 0xFF) << 24 | 
+            (allData[150] & 0xFF) << 16 | 
+            (allData[151] & 0xFF) << 8  | 
+            (allData[152] & 0xFF);
+
+    	    request(event.target.getAttribute("name"), number016Value);
+   	    loadXMLDoc(req_url, function () { });
+	};
+        
+       
+        //17 跑Java脚本/接rcs系统
+        number171.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number017 = document.getElementById('number017');
+            var allArr = [allData[153]];
+            number017.value = allArr;
+        };
+
+        number172.onmousedown = function (event) {
+            var number017 = document.getElementById('number017').value;//获取文本框中数据
+            request(event.target.getAttribute("name"), number017);
+            loadXMLDoc(req_url, function () { });
+        };
+        //18 直行最大速度
+        number181.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number018 = document.getElementById('number018');
+            var rec = allData[154];
+            number018.value = rec / 10;
+        };
+
+        number182.onmousedown = function (event) {
+            var number018 = document.getElementById('number018').value;//获取文本框中数据
+            const arr = number018
+            allData[154] = arr[0] || 0
+            request(event.target.getAttribute("name"), number018 * 10);
+            loadXMLDoc(req_url, function () { });
+
+        };
+        //19  横行最大速度
+        number191.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number019 = document.getElementById('number019');
+            var rec = allData[155];
+            number019.value = rec / 10;
+        };
+        number192.onmousedown = function (event) {
+            var number019 = document.getElementById('number019').value;//获取文本框中数据
+            const arr = number019
+            allData[155] = arr[0] || 0
+            request(event.target.getAttribute("name"), number019 * 10);
+            loadXMLDoc(req_url, function () { });
+
+        };
+
+        //31 顶升电机最大转速
+        number311.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number031 = document.getElementById('number031');
+            var rec = allData[178] << 8 | allData[179]
+            number031.value = rec;
+        };
+        number312.onmousedown = function (event) {
+            var number031 = document.getElementById('number031').value;//获取文本框中数据
+            request(event.target.getAttribute("name"), number031);
+            loadXMLDoc(req_url, function () { });
+        };
+
+
+        //21 是否开启提升机检测
+        number211.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number021 = document.getElementById('number021');
+            var allArr = [allData[156]];
+            number021.value = allArr;
+        };
+
+        number212.onmousedown = function (event) {
+            var number021 = document.getElementById('number021').value;//获取文本框中数据
+            const arr = number021.split('.')
+            allData[156] = arr[0] || 0
+            request(event.target.getAttribute("name"), number021);
+            loadXMLDoc(req_url, function () { });
+        };
+        //22 直行编码器容差值
+        number221.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number022 = document.getElementById('number022');
+            var allArr = allData[157] << 8 | allData[158]
+            number022.value = allArr;
+        };
+
+        number222.onmousedown = function (event) {
+            var number022 = document.getElementById('number022').value;//获取文本框中数据
+            const rec = number022
+            allData[157] = rec >> 8;
+            allData[158] = rec;
+            request(event.target.getAttribute("name"), number022);
+            loadXMLDoc(req_url, function () { });
+        };
+        //23 横行编码器容差值
+        number231.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number023 = document.getElementById('number023');
+            var allArr = allData[159] << 8 | allData[160];
+            number023.value = allArr;
+        };
+
+        number232.onmousedown = function (event) {
+            var number023 = document.getElementById('number023').value;//获取文本框中数据
+            const rec = number023
+            allData[159] = rec >> 8;
+            allData[160] = rec;
+            request(event.target.getAttribute("name"), number023);
+            loadXMLDoc(req_url, function () { });
+        };
+
+        ////25  RFID扫码矫正
+        //number251.onmousedown = function (event) {
+        //    request(event.target.getAttribute("name"), '1');
+        //    loadXMLDoc(req_url, function () { });
+        //    var number025 = document.getElementById('number024');
+        //    var rec = allData[161];
+        //    number025.value = rec / 10;
+        //};
+
+        ////25  RFID扫码矫正
+        //number251.onmousedown = function (event) {
+        //    request(event.target.getAttribute("name"), '1');
+        //    loadXMLDoc(req_url, function () { });
+        //    var number025 = document.getElementById('number024');
+        //    var rec = allData[161];
+        //    number025.value = rec / 10;
+        //};
+        //26 直行编码器系数
+        number261.onmousedown = function (event) {
+
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number026 = document.getElementById('number026');
+            var rec = allData[163] << 16 | allData[164] << 8 | allData[165];
+
+            if (allData[162] == 0) {
+                number026.value = "-" + rec / 100000;
+            } else {
+                number026.value = rec / 100000;
+            }
+        };
+
+        number262.onmousedown = function (event) {
+            var number026 = document.getElementById('number026').value;//获取文本框中数据
+            // 数据转为数组[1,2,3,4]
+
+            request(event.target.getAttribute("name"), number026 * 100000);
+            loadXMLDoc(req_url, function () { });
+        };
+        //27 横行编码器系数
+        number271.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number027 = document.getElementById('number027');
+            var rec = allData[167] << 16 | allData[168] << 8 | allData[169];
+
+            if (allData[166] == 0) {
+                number027.value = "-" + rec / 100000;
+            } else {
+                number027.value = rec / 100000;
+            }
+        };
+
+        number272.onmousedown = function (event) {
+            var number027 = document.getElementById('number027').value;//获取文本框中数据
+            // 数据转为数组[1,2,3,4]
+            request(event.target.getAttribute("name"), number027 * 100000);
+            loadXMLDoc(req_url, function () { });
+        };
+
+        ////28  顶升电机找原点转速
+        //number281.onmousedown = function (event) {
+        //    request(event.target.getAttribute("name"), '1');
+        //    loadXMLDoc(req_url, function () { });
+        //    var number028 = document.getElementById('number028');
+        //    var rec = allData[170] << 8 | allData[171]
+        //    number028.value = rec;
+        //};
+        //number282.onmousedown = function (event) {
+        //    var number028 = document.getElementById('number028').value;//获取文本框中数据
+        //    const rec = number028
+        //    allData[170] = rec >> 8;
+        //    allData[171] = rec;
+        //    request(event.target.getAttribute("name"), number028);
+        //    loadXMLDoc(req_url, function () { });
+        //};
+        //29 直行重载系数
+        number291.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number029 = document.getElementById('number029');
+            var rec = allData[172] << 16 | allData[173] << 8 | allData[174];
+            number029.value = rec / 10000;
+        };
+
+        number292.onmousedown = function (event) {
+            var number029 = document.getElementById('number029').value;//获取文本框中数据
+            request(event.target.getAttribute("name"), number029 * 10000);
+            loadXMLDoc(req_url, function () { });
+        };
+
+        //30 横行重载系数
+        number301.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number030 = document.getElementById('number030');
+            var rec = allData[175] << 16 | allData[176] << 8 | allData[177];
+            number030.value = rec / 10000;
+        };
+
+        number302.onmousedown = function (event) {
+            var number030 = document.getElementById('number030').value;//获取文本框中数据
+            request(event.target.getAttribute("name"), number030 * 10000);
+            loadXMLDoc(req_url, function () { });
+        };
+
+        /*****************************************系数计算**********************************************/
+
+        //32 直行目标距离
+        number321.onmousedown = function (event) {
+            var number032 = document.getElementById('number032').value;//获取文本框中数据
+            request(event.target.getAttribute("name"), number032);
+            loadXMLDoc(req_url, function () { });
+        };
+
+        // 33 直行驱动轮编码器
+        function generateData1(button) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number331 = document.getElementById('number331');
+            var rec = allData[181] << 16 | allData[182] << 8 | allData[183];
+
+            if (allData[180] == 0) {
+                number331.value = "-" + rec / 100;
+            } else {
+                number331.value = rec / 100;
+            }
+        }
+
+        //34 原来的直行驱动轮脉冲修正系数 读取
+        function generateData2(button) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number341 = document.getElementById('number341');
+            var rec = allData[163] << 16 | allData[164] << 8 | allData[165];
+
+            if (allData[162] == 0) {
+                number341.value = "-" + rec / 100000;
+            } else {
+                number341.value = rec / 100000;
+            }
+        }
+
+
+        //35  生成的直行驱动轮脉冲修正系数 读取
+        function generateData3(button) {
+
+            var number032 = document.getElementById('number032').value;
+            var number331 = document.getElementById('number331').value;
+            var number341 = document.getElementById('number341').value;
+            var number351 = document.getElementById('number351');
+
+            let number351_value = (number032 * number341) / number331
+            number351.value = number351_value.toFixed(7);   // 保留7位有效数字
+        }
+
+        //35  直行驱动轮脉冲修正系数 设置
+        number352.onmousedown = function (event) {
+            var number351 = document.getElementById('number351').value;//获取文本框中数据
+            request(event.target.getAttribute("name"), number351 * 100000);
+            loadXMLDoc(req_url, function () { });
+        };
+
+
+        //36 横行目标距离
+        number361.onmousedown = function (event) {
+            var number036 = document.getElementById('number036').value;//获取文本框中数据
+            request(event.target.getAttribute("name"), number036);
+            loadXMLDoc(req_url, function () { });
+        };
+
+
+        //37 横行驱动轮编码器
+        function generateData4(button) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number371 = document.getElementById('number371');
+            var rec = allData[185] << 16 | allData[186] << 8 | allData[187];
+
+            if (allData[184] == 0) {
+                number371.value = "-" + rec / 100;
+            } else {
+                number371.value = rec / 100;
+            }
+        }
+        //38 横行驱动轮脉冲修正系数 读取
+        function generateData5(button) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number381 = document.getElementById('number381');
+            var rec = allData[167] << 16 | allData[168] << 8 | allData[169];
+
+            if (allData[166] == 0) {
+                number381.value = "-" + rec / 100000;
+            } else {
+                number381.value = rec / 100000;
+            }
+        }
+
+
+        //39  横行驱动轮脉冲修正系数 读取
+        function generateData6(button) {
+
+            var number036 = document.getElementById('number036').value;
+            var number371 = document.getElementById('number371').value;
+            var number381 = document.getElementById('number381').value;
+            var number391 = document.getElementById('number391');
+
+            let number391_value = (number036 * number381) / number371
+            number391.value = number391_value.toFixed(7);   // 保留7位有效数字
+        }
+
+        //39  横行驱动轮脉冲修正系数 设置
+        number392.onmousedown = function (event) {
+            var number391 = document.getElementById('number391').value;//获取文本框中数据
+            request(event.target.getAttribute("name"), number391 * 100000);
+            loadXMLDoc(req_url, function () { });
+        };
+
+        //40   取放货次数
+        number040.onmousedown = function (event) {
+
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number401 = document.getElementById('number401');
+            var rec = allData[188] << 16 | allData[189] << 8 | allData[190]
+            number401.value = rec;
+        };
+
+        //41  直里程
+        number041.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number411 = document.getElementById('number411');
+            var rec = allData[191] << 24 | allData[192] << 16 | allData[193] << 8 | allData[194]
+            number411.value = rec / 100;
+        };
+
+        //42 横里程
+        number042.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number421 = document.getElementById('number421');
+            var rec = allData[195] << 24 | allData[196] << 16 | allData[197] << 8 | allData[198]
+            number421.value = rec / 100;
+        };
+        //43 直行-横行切换次数
+        number043.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number431 = document.getElementById('number431');
+            var rec = allData[199] << 24 | allData[200] << 16 | allData[201] << 8 | allData[202]
+            number431.value = rec;
+        };
+        //44 直行-举起切换次数
+        number044.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number441 = document.getElementById('number441');
+            var rec = allData[203] << 24 | allData[204] << 16 | allData[205] << 8 | allData[206]
+
+            number441.value = rec;
+        };
+
+        //45  横行-举起切换次数
+        number045.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number451 = document.getElementById('number451');
+            var rec = allData[207] << 24 | allData[208] << 16 | allData[209] << 8 | allData[210]
+            number451.value = rec;
+        };
+
+        //46  顶升编码器
+        number046.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+            var number461 = document.getElementById('number461');
+            var rec = allData[211] << 16 | allData[212] << 8 | allData[213]
+
+            if (allData[218] == 0) {
+                number461.value = "-" + rec;
+            } else {
+                number461.value = rec;
+            }
+        };
+
+
+        /****************************************************************************************/
+
+        /*tcp-server*/
+        modeS.onmousedown = function (event) {
+            var modeS = document.getElementById('modeS').style.background;
+            if (modeS == 'green') {
+                request(event.target.getAttribute("name"), '0');
+                loadXMLDoc(req_url, function () { });
+            } else {
+                request(event.target.getAttribute("name"), '1');
+                loadXMLDoc(req_url, function () { });
+            }
+        };
+        /*tcp-client*/
+        modeC.onmousedown = function (event) {
+            var modeC = document.getElementById('modeC').style.background;
+            if (modeC == 'green') {
+                request(event.target.getAttribute("name"), '0');
+                loadXMLDoc(req_url, function () { });
+            } else {
+                request(event.target.getAttribute("name"), '1');
+                loadXMLDoc(req_url, function () { });
+            }
+        };
+        /*udp*/
+        modeU.onmousedown = function (event) {
+            var modeU = document.getElementById('modeU').style.background;
+            if (modeU == 'green') {
+                request(event.target.getAttribute("name"), '0');
+                loadXMLDoc(req_url, function () { });
+            } else {
+                request(event.target.getAttribute("name"), '1');
+                loadXMLDoc(req_url, function () { });
+            }
+        };
+        /*急停操作*/
+        outTan.onmousedown = function (event) {
+            var outTan = document.getElementById('outTan').style.background;
+            if (outTan == 'red') {
+                request(event.target.getAttribute("name"), '0');
+                loadXMLDoc(req_url, function () { });
+            } else {
+                request(event.target.getAttribute("name"), '1');
+                loadXMLDoc(req_url, function () { });
+            }
+        };
+        /*模式切换*/
+        semushi.onmousedown = function (event) {
+
+            var semu = document.getElementById('semushi').innerHTML;
+            if (semu == '手动' || semu == "Manual") {
+                request(event.target.getAttribute("name"), '1');
+                loadXMLDoc(req_url, function () { });
+            } else {
+                if (get_data[44] == 1) {
+                    request(event.target.getAttribute("name"), '0');
+                    loadXMLDoc(req_url, function () { });
+                }
+
+            }
+        };
+        /*激活*/
+        shuttle.onmousedown = function (event) {
+            var shuttle = document.getElementById('shuttle').style.background;
+            if (shuttle == 'green') {
+                request(event.target.getAttribute("name"), '0');
+                loadXMLDoc(req_url, function () { });
+            } else {
+                request(event.target.getAttribute("name"), '1');
+                loadXMLDoc(req_url, function () { });
+            }
+        };
+
+        /*定位功能开启和关闭操作*/
+        setdingwei.onmousedown = function (event) {
+            var setdingwei = document.getElementById('setdingwei').style.background;
+            if (setdingwei == 'green') {
+                request(event.target.getAttribute("name"), '0');
+                loadXMLDoc(req_url, function () { });
+            } else {
+                request(event.target.getAttribute("name"), '1');
+                loadXMLDoc(req_url, function () { });
+            }
+        };
+
+        //
+        //
+        // 初始化标记 点按
+        secha.onmousedown = function (event) {
+            request(event.target.getAttribute("name"), '1');
+            loadXMLDoc(req_url, function () { });
+        }
+
+        /******************************************接收数据显示**********************************************/
+
+        function drci(dianci1, dianci2, dirong1, dirong2) {
+            var Odci = document.getElementById('Odci');
+            var Odrong = document.getElementById('Odrong');
+
+            //电池信息
+            var dcnumber = 180 * (Number(dianci1) + Number(dianci2) * 0.01) / 100;
+            Odci.style.transform = "rotate(" + dcnumber + "deg)";
+
+        }
+
+
+        /******************************************按钮开关模式**********************************************/
+        // 获取开关元素和状态显示元素
+
+        var StraightCorrection = document.getElementById('StraightCorrection');
+        var TransverseCorrection = document.getElementById('TransverseCorrection');
+        var ZCollisionSwitch = document.getElementById('ZCollisionSwitch');
+        var HCollisionSwitch = document.getElementById('HCollisionSwitch');
+        var Factorytest = document.getElementById('Factorytest');
+        var HolePositioning = document.getElementById('HolePositioning');
+
+
+        // 直行矫正
+        StraightCorrection.addEventListener('change', function () {
+            const paramName = this.getAttribute("name") || "StraightCorrection"; // 确保有默认值
+            if (this.checked) {
+                // 开关打开状态
+                request(paramName, '1');
+                loadXMLDoc(req_url, function () { });
+            } else {
+                // 开关关闭状态
+                request(paramName, '0');
+                loadXMLDoc(req_url, function () { });
+            }
+        });
+
+        // 横行矫正
+        TransverseCorrection.addEventListener('change', function () {
+            const paramName = this.getAttribute("name") || "TransverseCorrection"; // 确保有默认值
+            if (this.checked) {
+                // 开关打开状态
+                request(paramName, '1');
+                loadXMLDoc(req_url, function () { });
+            } else {
+                // 开关关闭状态
+                request(paramName, '0');
+                loadXMLDoc(req_url, function () { });
+            }
+        });
+        // 直行防撞
+        ZCollisionSwitch.addEventListener('change', function () {
+            const paramName = this.getAttribute("name") || "ZCollisionSwitch"; // 确保有默认值
+            if (this.checked) {
+                // 开关打开状态
+                request(paramName, '1');
+                loadXMLDoc(req_url, function () { });
+            } else {
+                // 开关关闭状态
+                request(paramName, '0');
+                loadXMLDoc(req_url, function () { });
+            }
+        });
+        // 横行防撞
+        HCollisionSwitch.addEventListener('change', function () {
+            const paramName = this.getAttribute("name") || "HCollisionSwitch"; // 确保有默认值
+            if (this.checked) {
+                // 开关打开状态
+                request(paramName, '1');
+                loadXMLDoc(req_url, function () { });
+            } else {
+                // 开关关闭状态
+                request(paramName, '0');
+                loadXMLDoc(req_url, function () { });
+            }
+        });
+        // 工厂测试模式
+        Factorytest.addEventListener('change', function () {
+            const paramName = this.getAttribute("name") || "Factorytest"; // 确保有默认值
+            if (this.checked) {
+                // 开关打开状态
+                request(paramName, '1');
+                loadXMLDoc(req_url, function () { });
+            } else {
+                // 开关关闭状态
+                request(paramName, '0');
+                loadXMLDoc(req_url, function () { });
+            }
+        });
+
+
+        // 数孔定位
+        HolePositioning.addEventListener('change', function () {
+            const paramName = this.getAttribute("name") || "HolePositioning"; // 确保有默认值
+            if (this.checked) {
+                // 开关打开状态
+                request(paramName, '1');
+                loadXMLDoc(req_url, function () { });
+            } else {
+                // 开关关闭状态
+                request(paramName, '0');
+                loadXMLDoc(req_url, function () { });
+            }
+        });
+
+        function show(all) {
+            ShuttleHeatmap.updateVehicle(all);
+            allData = all
+            var ZPLCVlue = document.getElementById('ZPLCselect').value;
+
+
+            var StraightCorrection = document.getElementById('StraightCorrection');
+            var TransverseCorrection = document.getElementById('TransverseCorrection');
+            var ZCollisionSwitch = document.getElementById('ZCollisionSwitch');
+            var HCollisionSwitch = document.getElementById('HCollisionSwitch');
+            var Factorytest = document.getElementById('Factorytest');
+            var HolePositioning = document.getElementById('HolePositioning');
+
+            /*直行矫正*/
+            if (all[250] & 0x01) {
+                StraightCorrection.checked = true;
+            } else {
+                StraightCorrection.checked = false;
+            }
+            /*横行矫正*/
+            if (all[250] & 0x02) {
+                TransverseCorrection.checked = true;
+            } else {
+                TransverseCorrection.checked = false;
+            }
+            /*直行防撞*/
+            if (all[250] & 0x04) {
+                ZCollisionSwitch.checked = true;
+            } else {
+                ZCollisionSwitch.checked = false;
+            }
+            /*横行防撞*/
+            if (all[250] & 0x08) {
+                HCollisionSwitch.checked = true;
+            } else {
+                HCollisionSwitch.checked = false;
+            }
+            /*工厂测试*/
+            if (all[250] & 0x10) {
+                Factorytest.checked = true;
+            } else {
+                Factorytest.checked = false;
+            }
+            /*数孔定位*/
+            if (all[250] & 0x20) {
+                HolePositioning.checked = true;
+            } else {
+                HolePositioning.checked = false;
+            }
+
+            /*tcp-server*/
+            var tcps = document.getElementById('modeS');
+            if (all[24] == 1) {
+                tcps.style.background = "green";
+                tcps.style.color = "#fff";
+            } else {
+                tcps.style.background = "#898989";
+                tcps.style.color = "#333";
+            }
+            /*tcp-client*/
+            var tcpc = document.getElementById('modeC');
+            if (all[25] == 1) {
+                tcpc.style.background = "green";
+                tcpc.style.color = "#fff";
+            } else {
+                tcpc.style.background = "#898989";
+                tcpc.style.color = "#333";
+            }
+            /*udp*/
+            var udp = document.getElementById('modeU');
+            if (all[26] == 1) {
+                udp.style.background = "green";
+                udp.style.color = "#fff";
+            } else {
+                udp.style.background = "#898989";
+                udp.style.color = "#333";
+            }
+            /*直行位置前*/
+            var xsspan = document.getElementById('xsspan');
+            if (all[8] == 1) {
+                xsspan.style.background = "green";
+                xsspan.style.color = "#fff";
+            } else {
+                xsspan.style.background = "#898989";
+                xsspan.style.color = "#333";
+            }
+            /*直行位置后*/
+            var xiaspan = document.getElementById('xiaspan');
+            if (all[9] == 1) {
+                xiaspan.style.background = "green";
+                xiaspan.style.color = "#fff";
+            } else {
+                xiaspan.style.background = "#898989";
+                xiaspan.style.color = "#333";
+            }
+
+            /*横行位置左*/
+            var xzuos = document.getElementById('xzuos');
+            if (all[10] == 1) {
+                xzuos.style.background = "green";
+                xzuos.style.color = "#fff";
+            } else {
+                xzuos.style.background = "#898989";
+                xzuos.style.color = "#333";
+            }
+
+            /*横行位置右*/
+            var xtous = document.getElementById('xtous');
+            if (all[11] == 1) {
+                xtous.style.background = "green";
+                xtous.style.color = "#fff";
+            } else {
+                xtous.style.background = "#898989";
+                xtous.style.color = "#333";
+            }
+            if (ZPLCVlue == 0) {
+                /*穿梭车前*/
+                var setinput1 = document.getElementById('setinput1');
+                if (all[12] == 1) {
+                    setinput1.style.backgroundImage = 'url("top.png")';
+                } else {
+                    setinput1.style.backgroundImage = 'url("top1.png")';
+                }
+                /*穿梭车后*/
+                var setinput4 = document.getElementById('setinput4');
+                if (all[13] == 1) {
+                    setinput4.style.backgroundImage = 'url("button.png")';
+                } else {
+                    setinput4.style.backgroundImage = 'url("button1.png")';
+                }
+                /*穿梭车左*/
+                var setinput2 = document.getElementById('setinput2');
+                if (all[14] == 1) {
+                    setinput2.style.backgroundImage = 'url("left.png")';
+                } else {
+                    setinput2.style.backgroundImage = 'url("left1.png")';
+                }
+
+                /*穿梭车右*/
+                var setinput3 = document.getElementById('setinput3');
+                if (all[15] == 1) {
+                    setinput3.style.backgroundImage = 'url("right.png")';
+                } else {
+                    setinput3.style.backgroundImage = 'url("right1.png")';
+                }
+
+            } else {
+                /*穿梭车前*/
+                var setinput1 = document.getElementById('setinput1');
+                if (all[12] == 1) {
+                    setinput1.style.backgroundImage = 'url("top_1.png")';
+                } else {
+                    setinput1.style.backgroundImage = 'url("top1_1.png")';
+                }
+
+                /*穿梭车后*/
+                var setinput4 = document.getElementById('setinput4');
+                if (all[13] == 1) {
+                    setinput4.style.backgroundImage = 'url("button_1.png")';
+                } else {
+                    setinput4.style.backgroundImage = 'url("button1_1.png")';
+                }
+
+                /*穿梭车左*/
+                var setinput2 = document.getElementById('setinput2');
+                if (all[14] == 1) {
+                    setinput2.style.backgroundImage = 'url("left_1.png")';
+                } else {
+                    setinput2.style.backgroundImage = 'url("left1_1.png")';
+                }
+
+                /*穿梭车右*/
+                var setinput3 = document.getElementById('setinput3');
+                if (all[15] == 1) {
+                    setinput3.style.backgroundImage = 'url("right_1.png")';
+                } else {
+                    setinput3.style.backgroundImage = 'url("right1_1.png")';
+                }
+            }
+
+
+            /*直行*/
+            var setinput6 = document.getElementById('setinput6');
+            if (all[18] == 1) {
+                setinput6.style.background = "green";
+                setinput6.style.color = "#fff";
+            } else {
+                setinput6.style.background = "#898989";
+                setinput6.style.color = "#333";
+            }
+
+            /*横行*/
+            var setinput5 = document.getElementById('setinput5');
+            if (all[19] == 1) {
+                setinput5.style.background = "green";
+                setinput5.style.color = "#fff";
+            } else {
+                setinput5.style.background = "#898989";
+                setinput5.style.color = "#333";
+            }
+
+            /*举起*/
+            var setinput7 = document.getElementById('setinput7');
+            if (all[22] == 1) {
+                setinput7.style.background = "green";
+                setinput7.style.color = "#fff";
+            } else {
+                setinput7.style.background = "#898989";
+                setinput7.style.color = "#333";
+            }
+
+
+            /*定位功能开启和关闭*/
+            if (all[32] == 1) {
+                document.getElementById("setdingwei").style.background = "green";
+                document.getElementById("setdingwei").style.color = "#fff";
+            } else {
+                document.getElementById("setdingwei").style.background = "#898989";
+                document.getElementById("setdingwei").style.color = "#333";
+            }
+
+            /*启动伸缩叉初始化*//*举升初始化*/
+            var secha = document.getElementById('secha');
+            if (all[17] == 1) {
+                secha.style.background = "green";
+                secha.style.color = "#fff";
+            } else {
+                secha.style.background = "#898989";
+                secha.style.color = "#333";
+            }
+            /*伸缩叉零点，穿梭板用作托盘检测光电*/
+            var kreiselement = document.getElementById('kreiselement');
+            var kreiselement1 = document.getElementById('kreiselement1');
+
+            /*补充光电*/
+            var gapLeft = document.getElementById('gapL');
+            var gapRight = document.getElementById('gapR');
+            var ThinglLeft = document.getElementById('thingL');
+            var ThingRight = document.getElementById('thingR');
+            var ThingCenter = document.getElementById('thingC');
+            var ThingCenter2 = document.getElementById('thingT');
+            if (all[52] == 1) {//前提升机检测
+                ThingCenter2.style.background = "green";//上中间点
+                ThingCenter2.style.color = "#fff";
+            }
+            else {
+                ThingCenter2.style.background = "#898989";
+                ThingCenter2.style.color = "#333";//灰色   也可只要背景色
+            }
+            if (all[53] == 1) {//后提升机检测
+                ThingCenter.style.background = "green";//下中间点
+                ThingCenter.style.color = "#fff";
+            }
+            else {
+                ThingCenter.style.background = "#898989";
+                ThingCenter.style.color = "#333";
+            }
+            if (all[54] == 1) {//前托盘检测
+                kreiselement1.style.background = "green";//上横线
+                kreiselement1.style.color = "#fff";
+            }
+            else {
+                kreiselement1.style.background = "#898989";
+                kreiselement1.style.color = "#333";
+            }
+            if (all[55] == 1) {//后托盘检测
+                kreiselement.style.background = "green";//下横线
+                kreiselement.style.color = "#fff";
+            }
+            else {
+                kreiselement.style.background = "#898989";
+                kreiselement.style.color = "#333"
+            }
+            if (all[56] == 1) {//前顶升原点
+                ThinglLeft.style.background = "green";//左上
+                ThinglLeft.style.color = "#fff";
+            }
+            else {
+                ThinglLeft.style.background = "#898989";
+                ThinglLeft.style.color = "#333";
+            }
+            if (all[57] == 1) {//后顶升原点
+                gapLeft.style.background = "green";//左下
+                gapLeft.style.color = "#fff";
+            }
+            else {
+                gapLeft.style.background = "#898989";
+                gapLeft.style.color = "#333";
+
+            }
+            if (all[58] == 1) {//前数孔
+                gapRight.style.background = "green";//右上
+                gapRight.style.color = "#fff";
+            }
+            else {
+                gapRight.style.background = "#898989";
+                gapRight.style.color = "#333";
+            }
+            if (all[59] == 1) {//后数孔
+                ThingRight.style.background = "green";//右下
+                ThingRight.style.color = "#fff";
+            }
+            else {
+                ThingRight.style.background = "#898989";
+                ThingRight.style.color = "#333";
+            }
+
+
+            /*急停*/
+            var outTan = document.getElementById('outTan');
+            if (all[29] == 1) {
+                outTan.style.background = "red";
+                outTan.style.color = "#fff";
+            } else {
+                outTan.style.background = "green";
+                outTan.style.color = "#fff";
+            }
+
+            /* 小车编号*/
+            // document.getElementById('shut1').innerHTML=Number(all[48])*100+Number(all[49])+"号穿梭车监控系统";
+            document.getElementById('shut').innerHTML = "flash " + (Number(all[48]) * 100 + Number(all[49]));
+            /*扫码枪*/
+            document.getElementById('Scan').innerHTML = String.fromCharCode(all[90]) + String.fromCharCode(all[91]) + String.fromCharCode(all[92])
+                + String.fromCharCode(all[93]) + String.fromCharCode(all[94]) + String.fromCharCode(all[95])
+                + String.fromCharCode(all[96]) + String.fromCharCode(all[97]) + String.fromCharCode(all[98]) + String.fromCharCode(all[99]);
+
+            /* 电芯压差*/
+            document.getElementById('voltage').innerHTML = (all[214] << 8 | all[215]) + "mv";
+            /* 电池温度*/
+            document.getElementById('temperature').innerHTML = (all[216] << 8 | all[217]) + "℃";
+
+            if (ZPLCVlue == 0) {
+                /*激活*/
+                var shuttle = document.getElementById('shuttle');
+                if (all[31] == 1) {
+                    shuttle.style.background = "green";
+                    shuttle.innerHTML = "激活";
+                    shuttle.style.color = "#fff";
+                } else {
+                    shuttle.style.background = "red";
+                    shuttle.innerHTML = "未激活";
+                    shuttle.style.color = "#fff";
+                }
+
+                /*模式切换*/
+                var semushi = document.getElementById('semushi');
+                if (all[30] == 1) {
+                    semushi.innerHTML = '自动';
+                    semushi.style.background = "green";
+                    semushi.style.color = "#fff";
+                } else {
+                    semushi.innerHTML = '手动';
+                    semushi.style.background = "#898989";
+                    semushi.style.color = "#333";
+                }
+
+
+                /*电池满*/
+                var dianc = document.getElementById('dianc');
+                if (all[41] == 1) {
+                    dianc.value = "电池已充满";
+                    dianc.style.background = 'green'
+                } else {
+                    dianc.value = "电池未充满";
+                    dianc.style.background = '#fff'
+                }
+                /*复位*/
+                var fuwei = document.getElementById('fuwei');
+                if (all[45] == 1) {
+                    fuwei.style.background = 'green';
+                    fuwei.innerHTML = "复位";
+                    fuwei.style.color = '#fff';
+                } else {
+                    fuwei.style.background = '#898989';
+                    fuwei.style.color = '#333';
+                    fuwei.innerHTML = "未复位";
+                }
+            } else {
+                /*激活*/
+                var shuttle = document.getElementById('shuttle');
+                if (all[31] == 1) {
+                    shuttle.style.background = "green";
+                    shuttle.innerHTML = "Activate";
+                    shuttle.style.color = "#fff";
+                } else {
+                    shuttle.style.background = "red";
+                    shuttle.innerHTML = "NO Activate";
+                    shuttle.style.color = "#fff";
+                }
+
+                /*模式切换*/
+                var semushi = document.getElementById('semushi');
+                if (all[30] == 1) {
+                    semushi.innerHTML = 'Automatic';
+                    semushi.style.background = "green";
+                    semushi.style.color = "#fff";
+                } else {
+                    semushi.innerHTML = 'Manual';
+                    semushi.style.background = "#898989";
+                    semushi.style.color = "#333";
+                }
+
+
+                /*电满*/
+                var dianc = document.getElementById('dianc');
+                if (all[41] == 1) {
+                    dianc.value = "The battery is full";
+                    dianc.style.background = 'green'
+                } else {
+                    dianc.value = "The battery is not full";
+                    dianc.style.background = '#fff'
+                }
+                /*复位*/
+                var fuwei = document.getElementById('fuwei');
+                if (all[45] == 1) {
+                    fuwei.style.background = 'green';
+                    fuwei.innerHTML = "Reset";
+                    fuwei.style.color = '#fff';
+                } else {
+                    fuwei.style.background = '#898989';
+                    fuwei.style.color = '#333';
+                    fuwei.innerHTML = "NO Reset";
+                }
+            }
+
+
+            /*电池正在充电*/
+            var sdcimg = document.getElementById('sdcimg');
+            if (all[42] == 1) {
+                sdcimg.style.display = 'block'
+            } else {
+                sdcimg.style.display = 'none'
+            }
+
+            /*穿梭车报警*/
+
+            if (all[44] == 1) {
+                document.getElementById('shbao').style.backgroundImage = 'url("sos.png")';
+            } else {
+                document.getElementById('shbao').style.backgroundImage = 'url("sok.png")';
+            }
+
+
+            //电池电容
+            var dianci1 = all[50];//电池整数
+            var dianci2 = all[51];//电池小数
+            var dirong1 = all[52];//电容整数
+            var dirong2 = all[53];//电容小数
+
+            drci(dianci1, dianci2, dirong1, dirong2)
+
+            /*  告警内容显示 */
+            var oNew = document.getElementById("msglist");
+            if (msgshowflag && ZPLCVlue == 0) {
+                while (oNew.hasChildNodes()) {
+                    oNew.removeChild(oNew.lastChild);
+                }
+
+                /*
+        if(all[59]==1)
+        {
+           oElentment = document.createElement("li");
+           oTextNode = document.createTextNode("定位未开启");
+           oElentment.appendChild(oTextNode);
+           oNew.appendChild(oElentment);
+        }
+        */
+                /*
+                oElentment = document.createElement("li");
+                   oTextNode = document.createTextNode("伸缩叉动作：");
+                    oTextNode1 = document.createTextNode(all[80]);
+                   oElentment.appendChild(oTextNode);
+        oElentment.appendChild(oTextNode1);
+                   oNew.appendChild(oElentment);
+                */
+
+                var m0 = all[80] << 8 | all[81];
+
+                var m1 = all[82] << 8 | all[83];
+
+                var m3 = all[110] << 8 | all[111];  //前
+                var m4 = all[112] << 8 | all[113];  //后
+                var m5 = all[114] << 8 | all[115];  //左
+                var m6 = all[116] << 8 | all[117];  //右
+                /**********************一号电机告警 扭矩*****************************/
+
+                if (m0 > 0) {
+                    oElentment1 = document.createElement("li");
+                    oTextNode1 = document.createTextNode("行走驱动器报警");
+                    oTextNode2 = document.createTextNode(" 0x");
+                    oTextNode3 = document.createTextNode(m0.toString(16));
+
+                    oElentment1.appendChild(oTextNode1);
+                    oElentment1.appendChild(oTextNode2);
+                    oElentment1.appendChild(oTextNode3);
+
+                    oNew.appendChild(oElentment1);
+                }
+                if (m1 > 0) {
+                    oElentment2 = document.createElement("li");
+                    oTextNode5 = document.createTextNode("顶升驱动器报警");//前顶升驱动器报警
+                    oTextNode6 = document.createTextNode(" 0x");
+                    oTextNode7 = document.createTextNode(m1.toString(16));
+
+                    oElentment2.appendChild(oTextNode5);
+                    oElentment2.appendChild(oTextNode6);
+                    oElentment2.appendChild(oTextNode7);
+
+                    oNew.appendChild(oElentment2);
+                }
+
+                if (m3 > 0) {
+                    oElentment1 = document.createElement("li");
+                    oTextNode1 = document.createTextNode("前雷达距离:");
+                    oTextNode2 = document.createTextNode(m3);
+                    oElentment1.appendChild(oTextNode1);
+                    oElentment1.appendChild(oTextNode2);
+                    oNew.appendChild(oElentment1);
+                }
+                if (m4 > 0) {
+                    oElentment2 = document.createElement("li");
+                    oTextNode3 = document.createTextNode("后雷达距离:");
+                    oTextNode4 = document.createTextNode(m4);
+                    oElentment2.appendChild(oTextNode3);
+                    oElentment2.appendChild(oTextNode4);
+                    oNew.appendChild(oElentment2);
+                }
+                if (m5 > 0) {
+                    oElentment3 = document.createElement("li");
+                    oTextNode5 = document.createTextNode("左雷达距离:");
+                    oTextNode6 = document.createTextNode(m5)
+                    oElentment3.appendChild(oTextNode5);
+                    oElentment3.appendChild(oTextNode6);
+                    oNew.appendChild(oElentment3);
+                }
+                if (m6 > 0) {
+                    oElentment4 = document.createElement("li");
+                    oTextNode7 = document.createTextNode("右雷达距离:");
+                    oTextNode8 = document.createTextNode(m6);
+                    oElentment4.appendChild(oTextNode7);
+                    oElentment4.appendChild(oTextNode8);
+                    oNew.appendChild(oElentment4);
+                }
+                if (all[60] & 0x01) //1
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("急停被激活");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[60] & 0x02) //2
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("电机未激活");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[60] & 0x04)//3
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("电压低报警");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[60] & 0x08)//4
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("直行编码器误差大");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+
+                }
+                if (all[60] & 0x10)//5
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("横行编码器误差大");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[60] & 0x20)//6
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode(""); //伺服直行驱动器报警
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[60] & 0x40)//7
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode(""); //伺服横行驱动器报警
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+
+                if (all[60] & 0x80)//8
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode(""); //伺服顶升驱动器报警
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+
+
+
+                if (all[61] & 0x01)//9
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("直行定位未检测到定位点");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[61] & 0x02)//10
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("横行定位未检测到定位点");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[61] & 0x04)//11
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("定位超时");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[61] & 0x08) //12
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("定位未开启");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[61] & 0x10) //13
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("扫码失败");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[61] & 0x20) //14
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("直行巷道有障碍物");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[61] & 0x40) //15
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("横行巷道有障碍物");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[61] & 0x80) //16
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("取货时托盘未居中");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[62] & 0x01) //17
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("举升上限报警");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[62] & 0x02) //18
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("举升不同步");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[62] & 0x04) //19
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("托盘倾斜或掉落");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[62] & 0x08) //20
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("指令格式错误");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[62] & 0x10) //21
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("伺服直行驱动器通信中断");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[62] & 0x20) //22
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("未检测到提升机");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[62] & 0x40) //23
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("电池通讯超时");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[62] & 0x80) //24
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("扫码通讯超时");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[63] & 0x01) //25
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("雷达通讯超时");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[63] & 0x02) //26
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("举升未初始化");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[63] & 0x04) //27
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("其它错误");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[63] & 0x08) //28
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("网络状态异常");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[63] & 0x10) //29
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("穿梭车编号错误");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[63] & 0x20) //30
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("直行轮需要保养");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[63] & 0x40) //31
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("顶升需要保养");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[63] & 0x80) //32
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("伺服横行驱动器通信中断");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[64] & 0x01) //33
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("伺服顶升驱动器通信中断");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[64] & 0x02) //34
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[64] & 0x04) //35
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[64] & 0x08) //36
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("IO通讯超时");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+
+            } else if (msgshowflag && ZPLCVlue == 1) {
+                while (oNew.hasChildNodes()) {
+                    oNew.removeChild(oNew.lastChild);
+                }
+
+
+                var m0 = all[80] << 8 | all[81];
+
+                var m1 = all[82] << 8 | all[83];
+                var m3 = all[110] << 8 | all[111];  //前
+                var m4 = all[112] << 8 | all[113];  //后
+                var m5 = all[114] << 8 | all[115];  //左
+                var m6 = all[116] << 8 | all[117];  //右
+                /**********************一号电机告警 扭矩*****************************/
+                if (m0 > 0) {
+                    oElentment1 = document.createElement("li");
+                    oTextNode1 = document.createTextNode("Walk drive alarm");
+                    oTextNode2 = document.createTextNode(" 0x");
+                    oTextNode3 = document.createTextNode(m0.toStrig(16));
+
+                    oElentment1.appendChild(oTextNode1);
+                    oElentment1.appendChild(oTextNode2);
+                    oElentment1.appendChild(oTextNode3);
+
+                    oNew.appendChild(oElentment1);
+                }
+                if (m1 > 0) {
+                    oElentment2 = document.createElement("li");
+                    oTextNode5 = document.createTextNode("Jacking drive alarm");//Front jacking drive alarm
+                    oTextNode6 = document.createTextNode(" 0x");
+                    oTextNode7 = document.createTextNode(m1.toStrig(16));
+
+                    oElentment2.appendChild(oTextNode5);
+                    oElentment2.appendChild(oTextNode6);
+                    oElentment2.appendChild(oTextNode7);
+
+                    oNew.appendChild(oElentment2);
+
+                }
+                if (m3 > 0) {
+                    oElentment1 = document.createElement("li");
+                    oTextNode1 = document.createTextNode("Front radar distance:");
+                    oTextNode2 = document.createTextNode(m3);
+                    oElentment1.appendChild(oTextNode1);
+                    oElentment1.appendChild(oTextNode2);
+                    oNew.appendChild(oElentment1);
+                }
+                if (m4 > 0) {
+                    oElentment2 = document.createElement("li");
+                    oTextNode3 = document.createTextNode("Rear radar distance:");
+                    oTextNode4 = document.createTextNode(m4);
+                    oElentment2.appendChild(oTextNode3);
+                    oElentment2.appendChild(oTextNode4);
+                    oNew.appendChild(oElentment2);
+                }
+                if (m5 > 0) {
+                    oElentment3 = document.createElement("li");
+                    oTextNode5 = document.createTextNode("Left radar distance:");
+                    oTextNode6 = document.createTextNode(m5)
+                    oElentment3.appendChild(oTextNode5);
+                    oElentment3.appendChild(oTextNode6);
+                    oNew.appendChild(oElentment3);
+                }
+                if (m6 > 0) {
+                    oElentment4 = document.createElement("li");
+                    oTextNode7 = document.createTextNode("Right radar distance:");
+                    oTextNode8 = document.createTextNode(m6);
+                    oElentment4.appendChild(oTextNode7);
+                    oElentment4.appendChild(oTextNode8);
+                    oNew.appendChild(oElentment4);
+                }
+
+
+                if (all[60] & 0x01) //1
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("Emergency stop activated");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[60] & 0x02) //2
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("Motor inactivated");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[60] & 0x04)//3
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("Low voltage error");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[60] & 0x08)//4
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("The value of the straight encoder is abnormal");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[60] & 0x10)//5
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("The value of the crossing encoder is abnormal");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[60] & 0x20)//6
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode(""); //行走驱动器报警
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[60] & 0x40)//7
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode(""); //横行驱动器报警
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[60] & 0x80)//8
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode(""); //顶升驱动器报警
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[61] & 0x01)//9
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("No positioning point detected - Straight Movement");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[61] & 0x02)//10
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("No positioning point detected -  Crosswise Movement / storage operation");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[61] & 0x04) //11
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("Positioning timeout");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[61] & 0x08) //12
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("Location not enabled");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[61] & 0x10) //13
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("Scanning code failed- Obtain the code again");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[61] & 0x20) //14
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("There are obstacles in the straight lane");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[61] & 0x40) //15
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("There are obstacles in the transverse alley");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[61] & 0x80) //16
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("The pallet were not in the middle of the car when they were picked up");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[62] & 0x01) //17
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[62] & 0x02) //18
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[62] & 0x04) //19
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("The pallet tilts or falls");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[62] & 0x08) //20
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("Incorrect command format");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[62] & 0x10) //21
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("Drive communication interruption--straight");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[62] & 0x20) //22
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("No elevator detected");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[62] & 0x40) //23
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("Battery communication timeout");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[62] & 0x80) //24
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("Scan communication timeout");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[63] & 0x01) //25
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("Radar communication timeout");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[63] & 0x02) //26
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("Jacking not initialized");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[63] & 0x04) //27
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("Other err");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[63] & 0x08) //28
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("Network status abnormal ");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[63] & 0x10) //29
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("Incorrect Shuttle Number");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[63] & 0x20) //30
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("Maintenance required - Straight Movement Wheels");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[63] & 0x40) //31
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("Maintenance required - Jacking");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[63] & 0x80) //32
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("Drive communication interruption--Cross");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[64] & 0x01) //33
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("Drive communication interruption--Jacking");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[64] & 0x02) //34
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+                if (all[64] & 0x04) //35
+                {
+                    oElentment = document.createElement("li");
+                    oTextNode = document.createTextNode("");
+                    oElentment.appendChild(oTextNode);
+                    oNew.appendChild(oElentment);
+                }
+            }
+
+
+        }
+
+        /******************************************数据接收**********************************************/
+
+
+        function UPdata() {
+            loadXMLDoc("/upload.cgi?t=" + Math.random(), function () {
+                if (xmlhttp.readyState == 4 && xmlhttp.status == 200) {
+                    var rec = xmlhttp.response;
+                    get_data = new Uint8Array(rec);
+                    show(get_data);
+                }
+            });
+        }
+        /******************************************时间更新**********************************************/
+        function time() {
+            var oDiv = document.getElementById('divObjet');
+            var Oteme = document.getElementById('Oteme');
+            var oDate = new Date();
+
+            // 获取
+            var year = oDate.getFullYear();
+            var month = oDate.getMonth() + 1; // 0-11
+            var date = oDate.getDate();
+
+            var h = oDate.getHours();
+            var m = oDate.getMinutes();
+            var s = oDate.getSeconds();
+
+            var str1 = twe(year) + '-' + twe((month)) + '-' + twe(date);
+            var str = twe(h) + ':' + twe(m) + ':' + twe(s);
+
+            Oteme.innerHTML = str;
+            oDiv.innerHTML = str1;
+            function twe(n) {
+                return n < 10 ? '0' + n : '' + n;
+            }
+        }
+
+        /******************************************日志下载**********************************************/
+        var logListRequest = null;
+
+        function openLogDownload() {
+            var mask = document.getElementById('logDownloadMask');
+            if (!mask) return;
+            mask.style.display = 'flex';
+            document.body.style.overflow = 'hidden';
+            loadLogFiles();
+        }
+
+        function closeLogDownload() {
+            var mask = document.getElementById('logDownloadMask');
+            if (!mask) return;
+            mask.style.display = 'none';
+            document.body.style.overflow = '';
+            if (logListRequest && logListRequest.abort) {
+                try { logListRequest.abort(); } catch (e) { }
+                logListRequest = null;
+            }
+        }
+
+        function escapeLogHtml(text) {
+            return String(text == null ? '' : text).replace(/[&<>"']/g, function (ch) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+            });
+        }
+
+        function formatLogSize(bytes) {
+            var n = Number(bytes) || 0;
+            if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
+            if (n >= 1048576) return (n / 1048576).toFixed(2) + ' MB';
+            if (n >= 1024) return (n / 1024).toFixed(2) + ' KB';
+            return n + ' B';
+        }
+
+        function loadLogFiles() {
+            var listBox = document.getElementById('logFileList');
+            var summary = document.getElementById('logListSummary');
+            if (!listBox) return;
+
+            if (logListRequest && logListRequest.abort) {
+                try { logListRequest.abort(); } catch (e) { }
+            }
+
+            listBox.innerHTML = '<div class="log-empty">正在读取日志列表...</div>';
+            if (summary) summary.innerHTML = '';
+
+            logListRequest = $.ajax({
+                url: '/logs.cgi',
+                type: 'GET',
+                data: { action: 'list', _r: Math.random() },
+                dataType: 'json',
+                cache: false,
+                timeout: 15000,
+                success: function (resp) {
+                    logListRequest = null;
+                    if (!resp || resp.status !== 'success') {
+                        listBox.innerHTML = '<div class="log-empty log-error">读取日志列表失败：'
+                            + escapeLogHtml(resp && resp.msg ? resp.msg : '未知错误') + '</div>';
+                        return;
+                    }
+                    renderLogFiles(resp.files || []);
+                },
+                error: function (xhr, status) {
+                    logListRequest = null;
+                    var msg = '网络错误';
+                    if (status === 'timeout') msg = '请求超时';
+                    else if (xhr && xhr.status) msg = 'HTTP ' + xhr.status;
+                    listBox.innerHTML = '<div class="log-empty log-error">读取日志列表失败：'
+                        + escapeLogHtml(msg) + '</div>';
+                }
+            });
+        }
+
+        function renderLogFiles(files) {
+            var listBox = document.getElementById('logFileList');
+            var summary = document.getElementById('logListSummary');
+            if (!listBox) return;
+
+            if (!files || files.length === 0) {
+                listBox.innerHTML = '<div class="log-empty">logs 目录下没有 linux_shuttle.log 文件</div>';
+                if (summary) summary.innerHTML = '';
+                return;
+            }
+
+            var html = [];
+            for (var i = 0; i < files.length; i++) {
+                var f = files[i] || {};
+                var name = f.name || '';
+                var sizeText = f.size_text || formatLogSize(f.size);
+                var mtimeText = f.mtime_text || '';
+                html.push('<div class="log-file-item" data-file="' + escapeLogHtml(name) + '">');
+                html.push('<div class="log-file-info">');
+                html.push('<span class="log-file-name" title="' + escapeLogHtml(name) + '">' + escapeLogHtml(name) + '</span>');
+                html.push('<span class="log-file-meta">' + escapeLogHtml(sizeText)
+                    + (mtimeText ? '&nbsp;&nbsp;' + escapeLogHtml(mtimeText) : '') + '</span>');
+                html.push('</div>');
+                html.push('<button type="button" class="log-btn log-btn-primary">下载</button>');
+                html.push('</div>');
+            }
+            listBox.innerHTML = html.join('');
+            if (summary) summary.innerHTML = '共 ' + files.length + ' 个文件';
+
+            var items = listBox.getElementsByClassName('log-file-item');
+            for (var j = 0; j < items.length; j++) {
+                items[j].onclick = function () {
+                    downloadLogFile(this.getAttribute('data-file'));
+                };
+            }
+        }
+
+        function downloadLogFile(name) {
+            if (!name) return;
+            var url = '/logs.cgi?action=download&file=' + encodeURIComponent(name);
+            var link = document.createElement('a');
+            if (typeof link.download !== 'undefined') {
+                link.href = url;
+                link.download = name;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            } else {
+                // 老浏览器不支持 download 属性，直接跳转，由服务端 Content-Disposition 触发下载
+                window.location.href = url;
+            }
+        }
+
+        (function () {
+            var mask = document.getElementById('logDownloadMask');
+            if (mask) {
+                mask.onclick = function (e) {
+                    e = e || window.event;
+                    if ((e.target || e.srcElement) === mask) {
+                        closeLogDownload();
+                    }
+                };
+            }
+        })();
+
+        window.onload = function () {
+            time1 = setInterval(function () { time(); }, 1000);
+            time2 = setInterval(function () { UPdata(); }, 500);
+            changeTab(1);
+            document.onkeydown = function (e) {
+                e = e || window.event;
+                if (e.keyCode === 27) {
+                    var mask = document.getElementById('logDownloadMask');
+                    if (mask && mask.style.display !== 'none') {
+                        closeLogDownload();
+                    }
+                }
+            };
+        }
+
+
+
+    </script>
+
+</body>
+</html>

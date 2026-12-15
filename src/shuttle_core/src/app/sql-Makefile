@@ -1,0 +1,42 @@
+# 编译器
+CC = gcc
+
+# 编译选项
+CFLAGS = -Wall -O2
+
+# MySQL配置
+MYSQL_CFLAGS = $(shell mysql_config --cflags)
+MYSQL_LIBS   = $(shell mysql_config --libs)
+
+# 源文件
+SRCS = main.c distance_calculator.c
+
+# 构建目录
+BUILD_DIR = build
+
+# 对象文件路径，放到 build 目录
+OBJS = $(patsubst %.c,$(BUILD_DIR)/%.o,$(SRCS))
+
+# 可执行程序
+TARGET = $(BUILD_DIR)/distance_test
+
+# 默认目标
+all: $(BUILD_DIR) $(TARGET)
+
+# 构建可执行文件
+$(TARGET): $(OBJS)
+	$(CC) $(OBJS) -o $@ $(MYSQL_LIBS)
+
+# 构建对象文件
+$(BUILD_DIR)/%.o: %.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) $(MYSQL_CFLAGS) -c $< -o $@
+
+# 创建 build 目录
+$(BUILD_DIR):
+	mkdir -p $(BUILD_DIR)
+
+# 清理
+clean:
+	rm -rf $(BUILD_DIR)
+
+.PHONY: all clean

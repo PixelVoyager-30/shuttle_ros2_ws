@@ -1,0 +1,29 @@
+# ROS 2 / colcon build artifacts
+build/
+install/
+log/
+
+# Runtime logs & generated operational CSVs
+logs/
+*.log
+position_data.csv
+sku_data.csv
+task_data.csv
+*.csv.tmp
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# C/C++ build outputs
+*.o
+*.obj
+*.so
+*.a
+*.exe
+
+# Editor / OS clutter
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

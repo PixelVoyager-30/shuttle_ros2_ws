@@ -1,0 +1,31 @@
+[Unit]
+Description=Linux Shuttle ROS 2 穿梭车控制系统
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# 使用 Type=simple 前台托管 ros2 launch（若实际放置路径不同，按需修改下方路径）
+Type=simple
+User=linux
+Group=linux
+WorkingDirectory=/home/linux/linux_shuttle/ros2_ws
+
+# 开机后延时 10 秒，等待网卡与外部避障相机上电就绪
+ExecStartPre=/bin/sleep 10
+ExecStart=/home/linux/linux_shuttle/ros2_ws/scripts/run_launch.sh
+ExecStopPost=/home/linux/linux_shuttle/ros2_ws/scripts/stop_ros2.sh --ov-only
+
+# 停止时向 ros2 launch 发送 SIGINT 优雅回收全部子节点
+KillSignal=SIGINT
+KillMode=control-group
+TimeoutStartSec=60
+TimeoutStopSec=25
+Restart=on-failure
+RestartSec=10
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=linux-shuttle-ros2
+
+[Install]
+WantedBy=multi-user.target
