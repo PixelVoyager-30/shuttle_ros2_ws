@@ -37,7 +37,7 @@ static void TestLocalTaskConfigAndMultiLayerHandover(void)
     remove(cfg_path);
     assert(LocalTaskConfig_Load(cfg_path) == 1);
     assert(LocalTaskConfig_IsExecutionEnabled() == 1);
-    assert(LocalTaskConfig_IsDbSyncWriteEnabled() == 1);
+    assert(LocalTaskConfig_IsDbSyncWriteEnabled() == 0);
     assert(LocalStorage_CanStore(1, 1, 1, 1) == 0);
     assert(LocalStorage_CanStore(3, 1, 1, 0) == 0);
     assert(LocalStorage_CanStore(3, 1, 1, 1) == 1);
@@ -53,12 +53,12 @@ static void TestLocalTaskConfigAndMultiLayerHandover(void)
     WriteTextFile(cfg_path,
         "# custom config\n"
         "execute_enable=0\n"
-        "db_sync_write_enable=0\n"
+        "db_sync_write_enable=1\n"
         "handover_points=1/1/1, 2/3/2\n"
         "reserved_passage_points=3/1/1, 4/2/2\n");
     assert(LocalTaskConfig_Load(cfg_path) == 1);
     assert(LocalTaskConfig_IsExecutionEnabled() == 0);
-    assert(LocalTaskConfig_IsDbSyncWriteEnabled() == 0);
+    assert(LocalTaskConfig_IsDbSyncWriteEnabled() == 1);
     assert(LocalStorage_GetOutboundPoint(1, &hx, &hy) == 1 && hx == 1 && hy == 1);
     assert(LocalStorage_GetOutboundPoint(2, &hx, &hy) == 1 && hx == 2 && hy == 3);
     assert(LocalStorage_CanStore(2, 3, 2, 1) == 0);

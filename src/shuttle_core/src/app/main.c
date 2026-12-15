@@ -31,10 +31,10 @@ static void signal_handler(int signum)
 }
 
 /*
- * 本地表单常驻监听线程（与 PES 双通道共存）：
- * - 当 sku_data.csv 不存在或无待办记录时静默休眠，不打报错、不干扰 PES 任务；
- * - 检测到待办记录时：先从 MySQL 同步最新货位 state/barcode（若已配置 DB），
- *   确保点位表与距离表就绪，再顺序执行四阶段入/出库并写回 CSV 与 MySQL。
+ * 本地表单常驻监听线程（当前纯本地模式，仅基于本地 CSV 运行）：
+ * - 当 sku_data.csv 不存在或无待办记录时静默休眠，不打报错；
+ * - 检测到待办记录时：确保本地点位表 position_data.csv 与距离表就绪，
+ *   顺序执行四阶段入/出库并写回本地 CSV（暂不连接 MySQL，后续兼容 PES 时恢复）。
  */
 static void *local_task_planner_thread(void *arg)
 {
@@ -51,10 +51,12 @@ static void *local_task_planner_thread(void *arg)
         if (LocalInbound_HasPendingWork(LOCAL_SKU_DEFAULT_FILE))
         {
             PositionDataSetLocalTaskActive(1);
+            /* 当前纯本地模式暂不连接数据库，后续兼容 PES 时恢复 MySQL 同步：
             if (PositionDataIsDbConfigured() && !PositionDataSyncBeforeLocalTask())
             {
                 LOG_WARN("[local_inbound] 执行前数据库同步失败，将继续使用当前本地点位表");
             }
+            */
             PositionDataEnsureInitializedFromCsv(local_file);
             if (!IsDistanceMapAvailable())
             {

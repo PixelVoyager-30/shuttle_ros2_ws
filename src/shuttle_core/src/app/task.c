@@ -10,7 +10,8 @@ static int g_mutex_initialized = 0;
 static HDCMDACK   main_to_rcs_data; //传递给rcs的数据
 pthread_mutex_t main_to_rcs_data_mutex;
 
-static void Updata_To_Rcs_Data(HDCMDACK *main_to_rcs_data);
+// static void Updata_To_Rcs_Data(HDCMDACK *main_to_rcs_data); /* 纯本地模式暂不向 PES 上报，后续兼容 PES 时恢复 */
+static void Sync_Local_Runtime_State(void);
 static void Check_Total_Error(void);
 static void process_travel_control(void);
 void camera_test(void);
@@ -157,6 +158,7 @@ int Init_Model(void)
         return ret;
     }
     
+    /* 当前纯本地模式暂不连接上位机 PES / WCS，后续兼容 PES 时恢复：
     if(FlashInfo.TCP_UDP_type == 2)
     {
 
@@ -193,6 +195,8 @@ int Init_Model(void)
             return ret;
         }        
     }
+    */
+    LOG_INFO("当前为纯本地任务模式，已跳过 PES/WCS TCP 网络初始化");
 
     /* 加载本地表单独立配置（config/local_task.conf 不存在时静默回退默认值）。 */
     LocalTaskConfig_Load(NULL);
@@ -229,8 +233,10 @@ void Close_Model(void)
     Scan_Close();
     Web_Control_Stop();
     camera_udp_close();
+    /* 当前纯本地模式未启动 PES/WCS 网络线程，后续兼容 PES 时恢复：
     Tcp_Client_Close();
     Tcp_Server_Stop();
+    */
     Destroy_Mutex();
     system("bash /home/linux/linux_shuttle/shuttle/ov_v/run_dis_stop.sh");
     system("bash /home/linux/linux_shuttle/shuttle/ov_v_1/run_dis_stop.sh");
@@ -262,7 +268,7 @@ void Set_Task_Stop(void)
 
 void Task_Run(void)
 {
-    static client_close_flag =0;
+    // static int client_close_flag = 0; /* 纯本地模式暂不启停 PES 连接 */
     static cal_speed_time = 0;
     static unsigned char camera_test_flag = 0;
     RamData.componentType = 1;
@@ -293,8 +299,11 @@ void Task_Run(void)
         // 检查并处理 FlashInfo 参数修改
         Process_FlashInfo_Changes();
 
-        //更新rcs上位数据
-        Updata_To_Rcs_Data(&main_to_rcs_data);
+        // 同步本地运行态（故障 taskResult 与手动模式下扫码坐标同步）
+        Sync_Local_Runtime_State();
+
+        // 当前纯本地模式暂不组装 PES 上报帧，后续兼容 PES 时恢复：
+        // Updata_To_Rcs_Data(&main_to_rcs_data);
 
         //向本机 ROS 2 多车节点上报当前位置/轨迹/状态/电量（约 10Hz，非阻塞）
         Fleet_Reporter_Publish();
@@ -305,16 +314,16 @@ void Task_Run(void)
         #if TRAV_MAP_ENABLE
         if(RamData.run_all_map)
         {
-            //断开pes连接
+            /* 纯本地模式未连接 PES，无需断开/重连 Tcp_Client：
             if(FlashInfo.TCP_UDP_type == 2 && client_close_flag==0)
             {
                 Tcp_Client_Close();
             }
-            
             client_close_flag = 1;
-
+            */
             process_travel_control();
-        }else if(RamData.run_all_map == 0)
+        }
+        /* else if(RamData.run_all_map == 0)
         {
             if(client_close_flag == 1)
             {
@@ -323,9 +332,8 @@ void Task_Run(void)
                 {
                     Tcp_Client_Init();
                 }
-                
             }
-        }
+        } */
         #endif
         if(camera_test_flag == 0)
         {
@@ -474,9 +482,38 @@ void process_travel_control(void)
 
 static void component_usage(void);
 /**
- * @brief 更新上报给rcs的数据
- * @param rcsdata 上报给rcs的数据的结构体
+ * @brief 纯本地模式核心运行态同步（抽出自原 Updata_To_Rcs_Data）
+ *
+ * 保留非 PES 依赖的两项底盘基础同步：
+ * 1. 存在总故障时标记 taskResult = 0x03；
+ * 2. 网页未激活/手动模式(web_mode == 0)时切回手动、取消 RSSI 采样，并将当前扫码点同步到 TP_target_point。
  */
+static void Sync_Local_Runtime_State(void)
+{
+    int cancel_rssi = 0;
+
+    pthread_mutex_lock(&RamData_mutex);
+    if (RamData.err_total)
+    {
+        RamData.taskResult = 0x03;
+    }
+    if (RamData.web_mode == 0)
+    {
+        cancel_rssi = 1;
+        RamData.run_mode = 0;
+        RamData.TP_target_point[0] = g_scan_data.x;
+        RamData.TP_target_point[1] = g_scan_data.y;
+        RamData.TP_target_point[2] = g_scan_data.z;
+    }
+    pthread_mutex_unlock(&RamData_mutex);
+
+    if (cancel_rssi)
+    {
+        RssiCancelSample();
+    }
+}
+
+/* 当前纯本地模式暂不组装 PES 上报帧，原函数保留注释以便后续兼容 PES 时恢复：
 static void Updata_To_Rcs_Data(HDCMDACK *main_to_rcs_data)
 {
     if (!main_to_rcs_data) {
@@ -493,7 +530,7 @@ static void Updata_To_Rcs_Data(HDCMDACK *main_to_rcs_data)
     main_to_rcs_data->length[0] = sizeof(HDCMDACK)>>8;	//长度
     main_to_rcs_data->length[1] = sizeof(HDCMDACK);	//长度
     
-                                                    //**报文唯一标识
+                                                    // 报文唯一标识
     main_to_rcs_data->deviveType = 1;               //设备类型  1：穿梭板（华德）
     main_to_rcs_data->deviceNo = FlashInfo.board_id;//设备编号
     pthread_mutex_lock(&RamData_mutex);
@@ -583,17 +620,11 @@ static void Updata_To_Rcs_Data(HDCMDACK *main_to_rcs_data)
     main_to_rcs_data->error[2] = RamData.Err_state[2];
     main_to_rcs_data->error[3] = RamData.Err_state[3];    
 
-    // //零件类型 在rcs.c中上报
-    // RevCopyRam((unsigned char*)&RamData.componentType,(unsigned char*)&main_to_rcs_data->componentType,sizeof(main_to_rcs_data->componentType));                                                              
-    // //使用情况
-    // component_usage();
-    // RevCopyRam((unsigned char*)&RamData.usage,(unsigned char*)&main_to_rcs_data->usage,sizeof(main_to_rcs_data->usage));
-                                                            
-                                                                //**校验
     main_to_rcs_data->endFrame = 0xba02;
     pthread_mutex_unlock(&main_to_rcs_data_mutex);
 
 }
+*/
 
 void Get_To_Rcs_Data(HDCMDACK *ack_rcs_send)
 {

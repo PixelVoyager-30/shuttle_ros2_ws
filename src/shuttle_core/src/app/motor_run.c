@@ -851,7 +851,7 @@ void Motor_RunZ_location(unsigned char mode)
                                 // LS_ClearCount(ZrunID);
                                 return;
                             }
-                            if(FlashInfo.TCP_UDP_type == 2) //连pes时进行校验
+                            if(FlashInfo.TCP_UDP_type == 2 || RamData.task_source == SHUTTLE_TASK_SOURCE_SELF) //连PES或本地任务均进行到点扫码校验
                             {
                                 if(scan_check_coordinate() == 1) return;
                             }
@@ -993,7 +993,7 @@ void Motor_RunZ_location(unsigned char mode)
                                 // LS_ClearCount(ZrunID);
                                 return;
                             }                       
-                            if(FlashInfo.TCP_UDP_type == 2) //连pes时进行校验
+                            if(FlashInfo.TCP_UDP_type == 2 || RamData.task_source == SHUTTLE_TASK_SOURCE_SELF) //连PES或本地任务均进行到点扫码校验
                             {
                                 if(scan_check_coordinate() == 1) return;
                             }
@@ -1558,7 +1558,7 @@ void Motor_RunH_location(unsigned char mode)
 					#ifdef DEGUG_PRINTF   
 					LOG_DEBUG("motor.c-Motor_RunH_location finished\n");
 					#endif
-                    if(FlashInfo.TCP_UDP_type == 2) //连pes时进行校验
+                    if(FlashInfo.TCP_UDP_type == 2 || RamData.task_source == SHUTTLE_TASK_SOURCE_SELF) //连PES或本地任务均进行到点扫码校验
                     {
 					    if(scan_check_coordinate() == 1) return;
                     }	
@@ -3232,7 +3232,7 @@ void Run_AllMotor(void)
 		}
 		case order_run_front://开始行走动作
 		{
-            if(FlashInfo.TCP_UDP_type == 2) //连pes时进行校验
+            if(FlashInfo.TCP_UDP_type == 2 || RamData.task_source == SHUTTLE_TASK_SOURCE_SELF) //连PES或本地任务均进行起点扫码校验
             {
     			//起点校验
                 if(check_start_id() == 1 )  
@@ -3348,7 +3348,7 @@ void Run_AllMotor(void)
 		}
 		case order_run_Cross://开始横行
 		{
-            if(FlashInfo.TCP_UDP_type == 2) //连pes时进行校验
+            if(FlashInfo.TCP_UDP_type == 2 || RamData.task_source == SHUTTLE_TASK_SOURCE_SELF) //连PES或本地任务均进行起点扫码校验
             {
                 if(check_start_id() == 1 )  
                 {

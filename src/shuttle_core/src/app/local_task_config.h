@@ -7,7 +7,7 @@ extern "C" {
 
 #define LOCAL_TASK_CONFIG_FILE "config/local_task.conf"
 
-/* 重置为默认配置：execute_enable=1, db_sync_write_enable=1, handover_points=1/1/1。
+/* 重置为默认配置：execute_enable=1, db_sync_write_enable=0, handover_points=1/1/1。
  * 非货位/禁放点统一由数据库 gb_resource_position.location=0 控制，不再硬编码保留通道点。 */
 void LocalTaskConfig_ResetDefaults(void);
 

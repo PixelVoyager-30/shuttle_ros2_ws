@@ -189,6 +189,7 @@ static int LoadConfig(void)
                     *g_config.point_query;
     has_snmp_fields = *g_config.snmp_host && *g_config.snmp_oid;
 
+    /* 当前纯本地模式暂不连接 MySQL，忽略 rssi.conf 中的 db_* 配置；后续兼容 PES 时恢复：
     if (has_db_fields)
     {
         const char* marker = strstr(g_config.point_query, DB_TABLE_TOKEN);
@@ -199,6 +200,9 @@ static int LoadConfig(void)
         }
         g_db_enabled = 1;
     }
+    */
+    (void)has_db_fields;
+    g_db_enabled = 0;
 
     if (g_config.enabled && has_snmp_fields)
     {
@@ -279,11 +283,12 @@ static int SnmpReadRssi(const char* ip)
 static void* RssiWorker(void* unused)
 {
     struct timespec next_refresh;
-    int refresh_enabled = g_db_enabled && (g_config.state_refresh_interval_sec > 0);
+    int refresh_enabled = 0; /* 纯本地模式不定时刷库；恢复 DB 时改回 g_db_enabled && (g_config.state_refresh_interval_sec > 0) */
     (void)unused;
 
-    /* 启动初始化：优先从 MySQL 同步点位，失败时降级加载本地 position_data.csv。 */
-    PositionDataInitOrSync(RSSI_DATA_FILE);
+    /* 启动初始化：纯本地模式直接加载本地 position_data.csv（不连 MySQL）。
+     * 后续兼容 PES/MySQL 时恢复：PositionDataInitOrSync(RSSI_DATA_FILE); */
+    PositionDataInitFromCsv(RSSI_DATA_FILE);
 
     LOG_INFO("[rssi_collector] 后台已就绪: db_enabled=%d, snmp_enabled=%d, refresh_sec=%d",
              g_db_enabled, g_snmp_enabled,
@@ -324,6 +329,7 @@ static void* RssiWorker(void* unused)
         if (!g_pending)
         {
             pthread_mutex_unlock(&g_request_lock);
+            /* 当前纯本地模式暂不执行定时刷库，后续兼容 PES 时恢复：
             if (g_db_enabled)
             {
                 if (!PositionDataIsInitialized())
@@ -331,6 +337,7 @@ static void* RssiWorker(void* unused)
                 else
                     PositionDataSyncFromDb(1);
             }
+            */
             if (refresh_enabled)
             {
                 clock_gettime(CLOCK_REALTIME, &next_refresh);
@@ -388,7 +395,6 @@ static void* RssiWorker(void* unused)
 int RssiStart(void)
 {
     int ret;
-    PositionDataDbConfig db_cfg;
 
     if (!LoadConfig())
     {
@@ -397,6 +403,8 @@ int RssiStart(void)
         return 0;
     }
 
+    /* 当前纯本地模式暂不配置 MySQL 连接，只使用本地 position_data.csv；后续兼容 PES 时恢复：
+    PositionDataDbConfig db_cfg;
     memset(&db_cfg, 0, sizeof(db_cfg));
     if (g_db_enabled)
     {
@@ -415,6 +423,8 @@ int RssiStart(void)
     {
         PositionDataConfigureDb(NULL);
     }
+    */
+    PositionDataConfigureDb(NULL);
 
     if (!g_db_enabled && !g_snmp_enabled)
     {

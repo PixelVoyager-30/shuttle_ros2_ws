@@ -125,7 +125,7 @@ static void FillDefaultState(LocalTaskConfigState* state)
 {
     memset(state, 0, sizeof(*state));
     state->execute_enable = 1;
-    state->db_sync_write_enable = 1;
+    state->db_sync_write_enable = 0;
     state->handover_points[0].x = 1;
     state->handover_points[0].y = 1;
     state->handover_points[0].z = 1;
@@ -156,7 +156,7 @@ int LocalTaskConfig_Load(const char* path)
             pthread_mutex_lock(&g_cfg_mutex);
             g_cfg = next_cfg;
             pthread_mutex_unlock(&g_cfg_mutex);
-            LOG_INFO("[local_task_config] 未配置 %s，使用默认配置(execute=1, handover=1/1/1, db_write=1)",
+            LOG_INFO("[local_task_config] 未配置 %s，使用默认配置(execute=1, handover=1/1/1, db_write=0)",
                      cfg_path);
             return 1;
         }

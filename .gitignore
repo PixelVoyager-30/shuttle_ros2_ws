@@ -6,7 +6,6 @@ log/
 # Runtime logs & generated operational CSVs
 logs/
 *.log
-position_data.csv
 sku_data.csv
 task_data.csv
 *.csv.tmp

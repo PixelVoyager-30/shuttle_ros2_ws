@@ -14,31 +14,37 @@ if(DEFINED SHUTTLE_LOG_LEVEL)
   add_definitions(-DLOG_DEFAULT_LEVEL=${SHUTTLE_LOG_LEVEL})
 endif()
 
-# ---------- MySQL 编译/链接参数 ----------
-execute_process(
-  COMMAND mysql_config --cflags
-  OUTPUT_VARIABLE MYSQL_CFLAGS_RAW
-  OUTPUT_STRIP_TRAILING_WHITESPACE
-  RESULT_VARIABLE MYSQL_CFLAGS_RES
-)
-if(MYSQL_CFLAGS_RES EQUAL 0 AND NOT "${MYSQL_CFLAGS_RAW}" STREQUAL "")
-  separate_arguments(MYSQL_CFLAGS_LIST UNIX_COMMAND "${MYSQL_CFLAGS_RAW}")
-else()
-  message(WARNING "mysql_config --cflags 未成功执行，将尝试默认系统头文件路径")
-  set(MYSQL_CFLAGS_LIST "")
-endif()
+# ---------- MySQL 编译/链接参数（当前纯本地模式默认关闭，恢复数据库同步时传 -DSHUTTLE_ENABLE_MYSQL=ON） ----------
+option(SHUTTLE_ENABLE_MYSQL "Enable MySQL point table sync in position_data_store" OFF)
+if(SHUTTLE_ENABLE_MYSQL)
+  execute_process(
+    COMMAND mysql_config --cflags
+    OUTPUT_VARIABLE MYSQL_CFLAGS_RAW
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    RESULT_VARIABLE MYSQL_CFLAGS_RES
+  )
+  if(MYSQL_CFLAGS_RES EQUAL 0 AND NOT "${MYSQL_CFLAGS_RAW}" STREQUAL "")
+    separate_arguments(MYSQL_CFLAGS_LIST UNIX_COMMAND "${MYSQL_CFLAGS_RAW}")
+  else()
+    message(WARNING "mysql_config --cflags 未成功执行，将尝试默认系统头文件路径")
+    set(MYSQL_CFLAGS_LIST "")
+  endif()
 
-execute_process(
-  COMMAND mysql_config --libs
-  OUTPUT_VARIABLE MYSQL_LIBS_RAW
-  OUTPUT_STRIP_TRAILING_WHITESPACE
-  RESULT_VARIABLE MYSQL_LIBS_RES
-)
-if(MYSQL_LIBS_RES EQUAL 0 AND NOT "${MYSQL_LIBS_RAW}" STREQUAL "")
-  separate_arguments(MYSQL_LIBS_LIST UNIX_COMMAND "${MYSQL_LIBS_RAW}")
+  execute_process(
+    COMMAND mysql_config --libs
+    OUTPUT_VARIABLE MYSQL_LIBS_RAW
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    RESULT_VARIABLE MYSQL_LIBS_RES
+  )
+  if(MYSQL_LIBS_RES EQUAL 0 AND NOT "${MYSQL_LIBS_RAW}" STREQUAL "")
+    separate_arguments(MYSQL_LIBS_LIST UNIX_COMMAND "${MYSQL_LIBS_RAW}")
+  else()
+    message(WARNING "mysql_config --libs 未成功执行，回退为 -lmysqlclient")
+    set(MYSQL_LIBS_LIST "-lmysqlclient")
+  endif()
 else()
-  message(WARNING "mysql_config --libs 未成功执行，回退为 -lmysqlclient")
-  set(MYSQL_LIBS_LIST "-lmysqlclient")
+  set(MYSQL_CFLAGS_LIST "-DPOSITION_STORE_NO_MYSQL")
+  set(MYSQL_LIBS_LIST "")
 endif()
 
 # ---------- Net-SNMP 链接参数（RSSI 采集依赖） ----------
