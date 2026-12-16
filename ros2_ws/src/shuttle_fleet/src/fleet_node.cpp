@@ -168,13 +168,16 @@ bool send_all(int fd, const char * data, size_t len) {
 
 class ShuttleFleetNode : public rclcpp::Node {
 public:
+
   // 初始化多车同步节点：读取参数、按需绑定默认楼层、启动收发线程与定时广播
   ShuttleFleetNode() : Node("shuttle_fleet_node") {
+
     // step 1: 声明并读取节点运行参数（通信端口、话题前缀、发布频率、超时阈值与 QoS）
     udp_bind_host_ = this->declare_parameter<std::string>("udp_bind_host", SHUTTLE_LOCAL_STATE_HOST);
     udp_port_ = static_cast<int>(this->declare_parameter<int>("udp_port", SHUTTLE_LOCAL_STATE_UDP_PORT));
     http_api_host_ = this->declare_parameter<std::string>("http_api_host", "127.0.0.1");
     http_api_port_ = static_cast<int>(this->declare_parameter<int>("http_api_port", 5001));
+    
     topic_prefix_ = this->declare_parameter<std::string>("topic_prefix", "/shuttle");
     publish_rate_hz_ = this->declare_parameter<double>("publish_rate_hz", 5.0);
     peer_timeout_sec_ = this->declare_parameter<double>("peer_timeout_sec", 3.0);
@@ -793,12 +796,15 @@ private:
   std::thread http_thread_;
 };
 
-// 节点进程入口：忽略 SIGPIPE，启动并运行 ShuttleFleetNode 事件循环
+
 int main(int argc, char ** argv) {
   signal(SIGPIPE, SIG_IGN);
   rclcpp::init(argc, argv);
+
   auto node = std::make_shared<ShuttleFleetNode>();
+
   rclcpp::spin(node);
+
   rclcpp::shutdown();
   return 0;
 }

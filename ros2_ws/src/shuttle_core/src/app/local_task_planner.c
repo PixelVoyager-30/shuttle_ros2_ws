@@ -17,25 +17,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef _WIN32
-#include <io.h>
-#include <windows.h>
-#define LOCAL_TASK_FILENO(fp) _fileno(fp)
-#define LOCAL_TASK_FSYNC(fd) _commit(fd)
-static int LocalTaskWinRename(const char* from, const char* to)
-{
-    return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ? 0 : -1;
-}
-#define LOCAL_TASK_RENAME(from, to) LocalTaskWinRename((from), (to))
-#else
 #include <unistd.h>
-// 部分严格C11/旧libc头文件不会暴露POSIX fileno原型。
+
+// 部分严格 C11/旧 libc 头文件不会暴露 POSIX fileno/fsync 原型
 extern int fileno(FILE* stream);
 extern int fsync(int fd);
 #define LOCAL_TASK_FILENO(fp) fileno(fp)
 #define LOCAL_TASK_FSYNC(fd) fsync(fd)
 #define LOCAL_TASK_RENAME(from, to) rename((from), (to))
-#endif
 
 #include "local_move.h"
 #include "local_execution.h"

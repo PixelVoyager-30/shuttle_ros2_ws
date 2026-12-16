@@ -14,38 +14,14 @@
 #include <limits.h>
 #include <stdio.h>
 #include <string.h>
-#ifdef _WIN32
-#include <io.h>
-#include <windows.h>
-#ifndef LOCAL_INBOUND_FILENO
-#define LOCAL_INBOUND_FILENO(fp) _fileno(fp)
-#endif
-#ifndef LOCAL_INBOUND_FSYNC
-#define LOCAL_INBOUND_FSYNC(fd) _commit(fd)
-#endif
-static int LocalInboundWinRename(const char* from, const char* to)
-{
-    return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ? 0 : -1;
-}
-#ifndef LOCAL_INBOUND_RENAME
-#define LOCAL_INBOUND_RENAME(from, to) LocalInboundWinRename((from), (to))
-#endif
-#else
 #include <unistd.h>
 
-// RK3588上直接用POSIX文件接口；这几个宏只是为了单元测试里替换系统调用。
+// RK3588 上直接使用 POSIX 文件接口进行原子落盘
 extern int fileno(FILE* stream);
 extern int fsync(int fd);
-#ifndef LOCAL_INBOUND_FILENO
 #define LOCAL_INBOUND_FILENO(fp) fileno(fp)
-#endif
-#ifndef LOCAL_INBOUND_FSYNC
 #define LOCAL_INBOUND_FSYNC(fd) fsync(fd)
-#endif
-#ifndef LOCAL_INBOUND_RENAME
 #define LOCAL_INBOUND_RENAME(from, to) rename((from), (to))
-#endif
-#endif
 
 #include "local_task_planner.h"
 #include "local_storage_policy.h"

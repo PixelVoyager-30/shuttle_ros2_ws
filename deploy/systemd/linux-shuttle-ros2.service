@@ -8,12 +8,12 @@ Wants=network-online.target
 Type=simple
 User=linux
 Group=linux
-WorkingDirectory=/home/linux/linux_shuttle/ros2_ws
+WorkingDirectory=/home/linux/linux_shuttle/shuttle_ros2
 
 # 开机后延时 10 秒，等待网卡与外部避障相机上电就绪
 ExecStartPre=/bin/sleep 10
-ExecStart=/home/linux/linux_shuttle/ros2_ws/scripts/run_launch.sh
-ExecStopPost=/home/linux/linux_shuttle/ros2_ws/scripts/stop_ros2.sh --ov-only
+ExecStart=/home/linux/linux_shuttle/shuttle_ros2/scripts/run_launch.sh
+ExecStopPost=/home/linux/linux_shuttle/shuttle_ros2/scripts/stop_ros2.sh --ov-only
 
 # 停止时向 ros2 launch 发送 SIGINT 优雅回收全部子节点
 KillSignal=SIGINT

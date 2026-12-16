@@ -8,23 +8,26 @@ extern "C" {
 #endif
 
 // linux_shuttle (C) -> fleet_node (C++ rclcpp) 本机状态上报协议
+
+// core pkg 默认将数据发往本机 127.0.0.1:5002，fleet_node 在这个端口接收
 #define SHUTTLE_LOCAL_STATE_HOST       "127.0.0.1"
 #define SHUTTLE_LOCAL_STATE_UDP_PORT   5002
+// 固定包头校验码（即 ASCII 字符 "SHUT" 的十六进制）；fleet_node 收包时先核对它，过滤误发的无效 UDP 数据
 #define SHUTTLE_LOCAL_STATE_MAGIC      0x53485554u  // "SHUT"
 #define SHUTTLE_LOCAL_STATE_VERSION    1u
 
-// 任务/轨迹来源，与 shuttle_msgs/msg/ShuttleState.msg 严格一致
+// 任务/轨迹来源，与 shuttle_msgs/msg/ShuttleState.msg 一致
 #define SHUTTLE_TASK_SOURCE_NONE       0u
 #define SHUTTLE_TASK_SOURCE_PES        1u
 #define SHUTTLE_TASK_SOURCE_SELF       2u
 
-// 车辆状态枚举，与华德 RCS carState 及 ShuttleState.msg 严格一致
+// 车辆状态枚举，与华德 RCS carState 及 ShuttleState.msg 一致
 #define SHUTTLE_CAR_STATE_UNKNOWN      0u
 #define SHUTTLE_CAR_STATE_READY        1u
 #define SHUTTLE_CAR_STATE_BUSY         2u
 #define SHUTTLE_CAR_STATE_CHARGING     3u
 #define SHUTTLE_CAR_STATE_CONTROL      4u
-#define SHUTTLE_CAR_STATE_ERROR        5u
+#define SHUTTLE_CAR_STATE_ERROR        5u   // 数字后缀 u 表示无符号整数 unsigned
 
 typedef struct __attribute__((packed)) {
     uint32_t magic;            // SHUTTLE_LOCAL_STATE_MAGIC

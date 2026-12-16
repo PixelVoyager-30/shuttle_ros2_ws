@@ -8,7 +8,34 @@ SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/env.sh"
 
-mkdir -p "${SHUTTLE_WORK_DIR}/logs"
+mkdir -p "${SHUTTLE_WORK_DIR}/config" "${SHUTTLE_WORK_DIR}/logs"
+
+# 首次启动自动按需初始化运行目录（只补缺失文件，绝不覆盖现场已有标定与货位数据）
+init_runtime_dir() {
+    local tpl_dir="${SHUTTLE_ROS2_WS}/install/shuttle_core/share/shuttle_core/config"
+    if [ ! -d "${tpl_dir}" ]; then
+        tpl_dir="${SHUTTLE_ROS2_WS}/src/shuttle_core/config"
+    fi
+    if [ ! -d "${tpl_dir}" ]; then
+        echo "[run_launch] 警告: 未找到默认配置模板目录 (${tpl_dir})" >&2
+        return 0
+    fi
+
+    local cfg_file
+    for cfg_file in config.json local_task.conf rssi.conf; do
+        if [ ! -f "${SHUTTLE_WORK_DIR}/config/${cfg_file}" ] && [ -f "${tpl_dir}/${cfg_file}" ]; then
+            cp "${tpl_dir}/${cfg_file}" "${SHUTTLE_WORK_DIR}/config/${cfg_file}"
+            echo "[run_launch] 已初始化默认配置: ${SHUTTLE_WORK_DIR}/config/${cfg_file}"
+        fi
+    done
+
+    if [ ! -f "${SHUTTLE_WORK_DIR}/position_data.csv" ] && [ -f "${tpl_dir}/position_data.csv" ]; then
+        cp "${tpl_dir}/position_data.csv" "${SHUTTLE_WORK_DIR}/position_data.csv"
+        echo "[run_launch] 已初始化默认点位表: ${SHUTTLE_WORK_DIR}/position_data.csv"
+    fi
+}
+
+init_runtime_dir
 
 find_ov_process() {
     local proc_name="$1"

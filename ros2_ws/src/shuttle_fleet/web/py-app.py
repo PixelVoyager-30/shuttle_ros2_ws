@@ -58,6 +58,7 @@ try:
     if env_param_lib:
         lib_candidates.append(env_param_lib)
     lib_candidates.extend([
+        os.path.join(WORK_DIR, '..', 'ros2_ws', 'install', 'shuttle_core', 'lib', 'libparam_set.so'),
         os.path.join(WORK_DIR, 'build', 'lib', 'libparam_set.so'),
         os.path.join(SCRIPT_DIR, '..', 'build', 'lib', 'libparam_set.so'),
         'libparam_set.so',

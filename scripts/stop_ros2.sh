@@ -3,13 +3,16 @@
 # 用法: ./stop_ros2.sh [--ov-only]
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-SHUTTLE_ROS2_WS="$( cd "$SCRIPT_DIR/.." && pwd )"
-SHUTTLE_WORK_DIR="${SHUTTLE_WORK_DIR:-${SHUTTLE_ROS2_WS}}"
+SHUTTLE_PROJECT_DIR="$( cd "$SCRIPT_DIR/.." && pwd )"
+SHUTTLE_ROS2_WS="${SHUTTLE_ROS2_WS:-${SHUTTLE_PROJECT_DIR}/ros2_ws}"
+SHUTTLE_WORK_DIR="${SHUTTLE_WORK_DIR:-${SHUTTLE_PROJECT_DIR}/runtime}"
 
 _resolve_ov_dir() {
     local sub="$1"
     if [ -d "${SHUTTLE_WORK_DIR}/${sub}" ]; then
         echo "${SHUTTLE_WORK_DIR}/${sub}"
+    elif [ -d "${SHUTTLE_PROJECT_DIR}/${sub}" ]; then
+        echo "${SHUTTLE_PROJECT_DIR}/${sub}"
     else
         echo "/home/linux/linux_shuttle/${sub}"
     fi

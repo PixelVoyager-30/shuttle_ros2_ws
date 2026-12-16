@@ -2,13 +2,16 @@
 # ROS 2 版状态巡检脚本：查看进程状态、避障进程及本机同层车队同步状态
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-SHUTTLE_ROS2_WS="$( cd "$SCRIPT_DIR/.." && pwd )"
-SHUTTLE_WORK_DIR="${SHUTTLE_WORK_DIR:-${SHUTTLE_ROS2_WS}}"
+SHUTTLE_PROJECT_DIR="$( cd "$SCRIPT_DIR/.." && pwd )"
+SHUTTLE_ROS2_WS="${SHUTTLE_ROS2_WS:-${SHUTTLE_PROJECT_DIR}/ros2_ws}"
+SHUTTLE_WORK_DIR="${SHUTTLE_WORK_DIR:-${SHUTTLE_PROJECT_DIR}/runtime}"
 
 _resolve_ov_dir() {
     local sub="$1"
     if [ -d "${SHUTTLE_WORK_DIR}/${sub}" ]; then
         echo "${SHUTTLE_WORK_DIR}/${sub}"
+    elif [ -d "${SHUTTLE_PROJECT_DIR}/${sub}" ]; then
+        echo "${SHUTTLE_PROJECT_DIR}/${sub}"
     else
         echo "/home/linux/linux_shuttle/${sub}"
     fi
@@ -82,6 +85,7 @@ else
 fi
 
 echo ""
+echo "运行目录: ${SHUTTLE_WORK_DIR}"
 echo "日志目录: ${SHUTTLE_WORK_DIR}/logs"
 echo "  tail -f ${SHUTTLE_WORK_DIR}/logs/ros2_launch.log"
 echo "  tail -f ${SHUTTLE_WORK_DIR}/logs/linux_shuttle.log"

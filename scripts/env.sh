@@ -2,8 +2,9 @@
 # ROS 2 Foxy 统一环境变量（全仓库每台穿梭车保持同一 ROS_DOMAIN_ID）
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-export SHUTTLE_ROS2_WS="$( cd "$SCRIPT_DIR/.." && pwd )"
-export SHUTTLE_WORK_DIR="${SHUTTLE_WORK_DIR:-${SHUTTLE_ROS2_WS}}"
+export SHUTTLE_PROJECT_DIR="$( cd "$SCRIPT_DIR/.." && pwd )"
+export SHUTTLE_ROS2_WS="${SHUTTLE_ROS2_WS:-${SHUTTLE_PROJECT_DIR}/ros2_ws}"
+export SHUTTLE_WORK_DIR="${SHUTTLE_WORK_DIR:-${SHUTTLE_PROJECT_DIR}/runtime}"
 
 # ROS 2 发行版与全库统一 Domain ID（切勿按楼层拆分 Domain ID，同层隔离由 /shuttle/layer_<z>/state 实现）
 export ROS_DISTRO="${ROS_DISTRO:-foxy}"
@@ -23,7 +24,7 @@ if [ -f "${SHUTTLE_ROS2_WS}/install/setup.bash" ]; then
     # shellcheck disable=SC1090
     source "${SHUTTLE_ROS2_WS}/install/setup.bash"
 else
-    echo "[env.sh] 错误: 未找到 ${SHUTTLE_ROS2_WS}/install/setup.bash，请先执行 colcon build" >&2
+    echo "[env.sh] 错误: 未找到 ${SHUTTLE_ROS2_WS}/install/setup.bash，请先在 ${SHUTTLE_ROS2_WS} 执行 colcon build" >&2
     return 1 2>/dev/null || exit 1
 fi
 
@@ -51,6 +52,8 @@ _resolve_ov_dir() {
     local sub="$1"
     if [ -d "${SHUTTLE_WORK_DIR}/${sub}" ]; then
         echo "${SHUTTLE_WORK_DIR}/${sub}"
+    elif [ -d "${SHUTTLE_PROJECT_DIR}/${sub}" ]; then
+        echo "${SHUTTLE_PROJECT_DIR}/${sub}"
     else
         echo "/home/linux/linux_shuttle/${sub}"
     fi

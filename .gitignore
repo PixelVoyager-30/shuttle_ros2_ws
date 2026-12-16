@@ -1,11 +1,19 @@
 # ROS 2 / colcon build artifacts
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
 build/
 install/
 log/
 
+# Runtime writable directory (per-shuttle config, CSV tables, logs, PID file)
+runtime/*
+!runtime/README.md
+
 # Runtime logs & generated operational CSVs
 logs/
 *.log
+.ros2_launch.pid
 sku_data.csv
 task_data.csv
 *.csv.tmp

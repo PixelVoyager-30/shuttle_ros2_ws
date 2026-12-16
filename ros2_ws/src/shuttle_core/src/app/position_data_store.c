@@ -10,23 +10,8 @@
 #include <string.h>
 #include <sys/stat.h>
 
-#ifdef _WIN32
-#include <io.h>
-#include <process.h>
-#include <windows.h>
-#define PDS_GETPID() ((unsigned long)_getpid())
-#define PDS_OPEN_EXCL(path) _open((path), _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY, _S_IREAD | _S_IWRITE)
-#define PDS_CLOSE(fd) _close(fd)
-#define PDS_WRITE(fd, buf, len) _write((fd), (buf), (unsigned int)(len))
-#define PDS_FSYNC(fd) _commit(fd)
-#define PDS_FILENO(fp) _fileno(fp)
-#define PDS_FCHMOD(fd) (0)
-static int PdsAtomicRename(const char* from, const char* to)
-{
-    return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ? 0 : -1;
-}
-#else
 #include <unistd.h>
+
 extern int fileno(FILE* stream);
 extern int fsync(int fd);
 #define PDS_GETPID() ((unsigned long)getpid())
@@ -40,7 +25,6 @@ static int PdsAtomicRename(const char* from, const char* to)
 {
     return rename(from, to);
 }
-#endif
 
 #ifndef POSITION_STORE_NO_MYSQL
 #include <mysql/mysql.h>

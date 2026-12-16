@@ -1,21 +1,38 @@
-# Linux Shuttle ROS 2 工作空间 (RK3588 / Ubuntu 20.04 / ROS 2 Foxy)
+# Linux Shuttle ROS 2 穿梭车系统 (RK3588 / Ubuntu 20.04 / ROS 2 Foxy)
 
-独立 ROS 2 工作空间，采用 **C++ 分进程解耦架构** 实现同层穿梭车互订与热力图双色轨迹展示：
+本仓库采用 **整机项目根 (`shuttle_ros2`) + 纯净 ROS 2 工作空间 (`ros2_ws`) + 独立运行目录 (`runtime`)** 的标准分层结构，基于 **C/C++ 分进程解耦架构** 实现纯本地 CSV 表单任务、同层穿梭车互订与热力图双色轨迹展示：
 
-- `src/shuttle_msgs` (`ament_cmake`)：自定义消息 `shuttle_msgs/msg/ShuttleState.msg`
-- `src/shuttle_core` (`ament_cmake`, C/C++17)：底盘主控 `linux_shuttle` 与参数库 `libparam_set.so`，当前默认**纯本地 CSV 表单任务模式**（`sku_data.csv` / `task_data.csv` / 8 列 `position_data.csv`；PES TCP 与 MySQL 同步入口已注释保留，便于后续恢复兼容），并向本机 UDP `5002` 非阻塞上报任务来源与实时状态
-- `src/shuttle_fleet` (`ament_cmake`, C++17 `rclcpp`)：
+```text
+shuttle_ros2/                        # 项目仓库根
+├── README.md
+├── docs/                            # 架构设计与代码走读文档
+├── deploy/                          # systemd 开机自启配置
+├── scripts/                         # 启停、环境加载与状态巡检脚本
+├── runtime/                         # 默认现场可写运行目录（SHUTTLE_WORK_DIR，不入 Git）
+│   ├── config/                      #   首次启动自动初始化：config.json / local_task.conf / rssi.conf
+│   ├── position_data.csv            #   首次启动自动初始化的 8 列点位与货位表（运行期还有 sku/task_data.csv）
+│   └── logs/                        #   运行期日志（与 ros2_ws/log/ 编译日志彻底分离）
+└── ros2_ws/                         # 纯净 ROS 2 工作空间（只含 src / build / install / log）
+    └── src/
+        ├── shuttle_msgs/            # 自定义消息 shuttle_msgs/msg/ShuttleState.msg
+        ├── shuttle_core/            # 底盘主控 linux_shuttle、libparam_set.so 与唯一默认配置模板 config/
+        └── shuttle_fleet/           # fleet_node、mock_shuttle_node、web/ 与 launch/shuttle.launch.py
+```
+
+- **`ros2_ws/src/shuttle_msgs`** (`ament_cmake`)：自定义消息 `shuttle_msgs/msg/ShuttleState.msg`
+- **`ros2_ws/src/shuttle_core`** (`ament_cmake`, C/C++17)：底盘主控 `linux_shuttle` 与参数库 `libparam_set.so`，当前默认**纯本地 CSV 表单任务模式**（`sku_data.csv` / `task_data.csv` / 8 列 `position_data.csv`；PES TCP 与 MySQL 同步入口已注释保留，便于后续恢复兼容），并向本机 UDP `5002` 非阻塞上报任务来源与实时状态；`config/` 下保存全仓唯一默认配置与点位表模板
+- **`ros2_ws/src/shuttle_fleet`** (`ament_cmake`, C++17 `rclcpp`)：
   - `fleet_node`：接收本车 UDP `5002` → 按楼层 `cur_z` 动态发布/互订 `/shuttle/layer_<z>/state` → 暴露 `127.0.0.1:5001/fleet_state`
   - `mock_shuttle_node`：开发联调用虚拟车仿真节点（正式实车不启动）
   - `web/`：`py-app.py`（含 `/fleet_state` 代理、6/7/8 列热力图解析）与前端（`heatmap.js` 叠加同层多车位置/状态/电量及 PES 蓝线 / 车端橙线双色轨迹）
   - `launch/shuttle.launch.py`：一键拉起 `linux_shuttle`、`fleet_node` 与 Web 网关
-- 运行数据目录默认即工作空间根目录本身（`config/config.json`、`config/rssi.conf`、`config/local_task.conf`、`position_data.csv`、`sku_data.csv`、`task_data.csv`、`logs/`），可通过环境变量 `SHUTTLE_WORK_DIR` 覆盖。
+- **运行数据目录 (`SHUTTLE_WORK_DIR`)**：默认指向 `shuttle_ros2/runtime/`（可通过环境变量 `SHUTTLE_WORK_DIR` 指定到仓库外路径）。首次启动时脚本会自动从 `ros2_ws/install/shuttle_core/share/shuttle_core/config/` 补齐缺失的配置文件与初始 `position_data.csv`，**已存在的现场文件绝不覆盖**。
 
 ---
 
 ## 1. 在 RK3588 (Ubuntu 20.04 + ROS 2 Foxy) 上编译
 
-安装编译工具与 CycloneDDS（工业 Wi-Fi 下比默认 Fast RTPS 更稳；若未装过旧工程依赖，同步补齐 MySQL/SNMP/FreeType 开发库）：
+安装编译工具与 CycloneDDS（工业 Wi-Fi 下比默认 Fast RTPS 更稳；若未装过旧工程依赖，同步补齐 SNMP/FreeType 开发库）：
 
 ```bash
 sudo apt update
@@ -24,20 +41,22 @@ sudo apt install -y python3-colcon-common-extensions ros-foxy-rmw-cyclonedds-cpp
 # sudo apt install -y libsnmp-dev libfreetype6-dev
 ```
 
-在 `ros2_ws` 根目录执行编译：
+在 **`shuttle_ros2/`** 项目根目录下进入 **`ros2_ws/`** 执行编译：
 
 ```bash
+cd ros2_ws
 source /opt/ros/foxy/setup.bash
 colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
+cd ..
 chmod +x scripts/*.sh
 ```
 
-> 修改 `src/shuttle_fleet/web/` 下前端或 Python 后，需重新执行 `colcon build --packages-select shuttle_fleet`（或编译时加 `--symlink-install`）。
+> 修改 `ros2_ws/src/shuttle_fleet/web/` 下前端或 Python 后，需在 `ros2_ws/` 重新执行 `colcon build --packages-select shuttle_fleet`（或编译时加 `--symlink-install`）。
 
 验证消息定义：
 
 ```bash
-source install/setup.bash
+source ros2_ws/install/setup.bash
 ros2 interface show shuttle_msgs/msg/ShuttleState
 ```
 
@@ -45,12 +64,11 @@ ros2 interface show shuttle_msgs/msg/ShuttleState
 
 ## 2. 单机无硬件快速联调（同层互订 / 异层屏蔽 / 双色轨迹 / 动态换层）
 
-以下各终端均在 `ros2_ws` 根目录执行：
+以下各终端均在 **`shuttle_ros2/`** 项目根目录执行：
 
 ```bash
 # 终端 1：启动 fleet_node + Web（关闭真车 linux_shuttle）
-source scripts/env.sh
-ros2 launch shuttle_fleet shuttle.launch.py enable_core:=false default_layer:=1
+./scripts/run_launch.sh enable_core:=false default_layer:=1
 
 # 终端 2：模拟本车 #3（经 UDP 5002 替代 linux_shuttle，1 层 PES 蓝色轨迹）
 source scripts/env.sh
@@ -86,17 +104,17 @@ ros2 param set /mock_self layer 2
 
 ## 3. 实车启动与运维
 
-### 手工启停与巡检（在 `ros2_ws` 根目录执行）
+### 手工启停与巡检（在 **`shuttle_ros2/`** 根目录执行）
 
 ```bash
-./scripts/start_ros2.sh      # 后台启动（默认拉起双相机 ov_v/ov_v_1 + linux_shuttle + fleet_node + Web）
+./scripts/start_ros2.sh      # 后台启动（自动初始化 runtime/ 缺失模板，拉起双相机 ov_v/ov_v_1 + linux_shuttle + fleet_node + Web）
 ./scripts/status_ros2.sh     # 查看进程、避障相机 ArmEntry 状态与本机 127.0.0.1:5001/fleet_state
 ./scripts/stop_ros2.sh       # 优雅停止全部服务与避障进程
 ```
 
 > **测试车硬件环境说明（已完全对齐 `shuttle-本地任务` 测试车）**：
-> - **双相机避障**：默认仅拉起 **`ov_v`**（右避障，UDP `14966`）与 **`ov_v_1`**（后避障，UDP `14967`），并校验 **`ArmEntry`** 进程就绪；`ENABLE_OV_V_2` / `ENABLE_OV_V_3` 默认为 `false`。目录优先 `${SHUTTLE_WORK_DIR}/ov_v*`，否则自动回退 `/home/linux/linux_shuttle/ov_v*`。无相机纯软件联调可设 `REQUIRE_OV_READY=false` 或传 `enable_core:=false`。
-> - **底盘外设与驱动**：索迪龙扫码（**`SCANTYPE = 0`**，`/dev/ttyS1`）、IO 板串口 `/dev/ttyXRUSB1`、雷赛伺服清零指令（`can_LS.c` `0x23/0x10/0x26`）、无 485 电池（`task.c` 中已注释电池调用，`battery.{h,c}` 源码保留）、`config/config.json` 已同步本地测试车标定参数。
+> - **双相机避障**：默认仅拉起 **`ov_v`**（右避障，UDP `14966`）与 **`ov_v_1`**（后避障，UDP `14967`），并校验 **`ArmEntry`** 进程就绪；`ENABLE_OV_V_2` / `ENABLE_OV_V_3` 默认为 `false`。目录优先 `${SHUTTLE_WORK_DIR}/ov_v*` → `${SHUTTLE_PROJECT_DIR}/ov_v*`，否则自动回退 `/home/linux/linux_shuttle/ov_v*`。无相机纯软件联调可设 `REQUIRE_OV_READY=false` 或传 `enable_core:=false`。
+> - **底盘外设与驱动**：索迪龙扫码（**`SCANTYPE = 0`**，`/dev/ttyS1`）、IO 板串口 `/dev/ttyXRUSB1`、雷赛伺服清零指令（`can_LS.c` `0x23/0x10/0x26`）、无 485 电池（`task.c` 中已注释电池调用，`battery.{h,c}` 源码保留）、默认 `config.json` 模板已同步本地测试车标定参数。
 > - **后续切回盛央四相机现场车**：恢复 `get_obstacle_dis.{h,c}`、`motor_run.c`、`task.c`、`scan.h`、`io_rec.h`、`can_LS.c` 中标注的现场车注释（四相机 `14981~14984`、485 电池 `/dev/ttyS1`、国彤扫码 `/dev/ttyXRUSB1`、IO `/dev/ttyXRUSB2`、儒竞清零 `0x2B/0x10/0x25`）并将 `ENABLE_OV_V_2` / `ENABLE_OV_V_3` 设为 `true`。
 
 ### systemd 开机自启
@@ -115,25 +133,20 @@ sudo journalctl -u linux-shuttle-ros2 -f
 
 ## 4. 多机 Wi-Fi 排错与现场部署分离
 
-1. 确保每台车 `config/config.json` 中的 **`board_id`** 唯一，且 `scripts/env.sh` 中的 **`ROS_DOMAIN_ID`** 全库一致（默认 `42`）。
+1. 确保每台车 **`runtime/config/config.json`** 中的 **`board_id`** 唯一，且 `scripts/env.sh` 中的 **`ROS_DOMAIN_ID`** 全库一致（默认 `42`）。
 2. 若多车在同一 Wi-Fi 下互不可见：
-   - 从编译产物复制模板：`cp install/shuttle_fleet/share/shuttle_fleet/config/cyclonedds.xml config/cyclonedds.xml`；
+   - 从编译产物复制模板到运行目录：`mkdir -p runtime/config && cp ros2_ws/install/shuttle_fleet/share/shuttle_fleet/config/cyclonedds.xml runtime/config/cyclonedds.xml`；
    - 将 `<NetworkInterfaceAddress>` 绑定为车队 Wi-Fi 网卡名（如 `wlan0`）；
    - 如工业 AP 禁用 UDP 组播，将 `<AllowMulticast>` 改为 `false`，并取消 `<Peers>` 注释填入所有穿梭车 IP。
-3. 现场“源码与部署分离”：编译完成后仅保留 `install/`、`scripts/`、`deploy/`、`config/`（含 `config.json`、`rssi.conf`、`local_task.conf`）、`position_data.csv` 和 `logs/`，可安全移除 `src/` 与 `build/`。
+3. 现场“源码与部署分离”：编译完成后仅保留 `ros2_ws/install/`、`scripts/`、`deploy/` 与 `runtime/`，可安全移除 `ros2_ws/src/`、`ros2_ws/build/` 与 `ros2_ws/log/`。
 
 ---
 
-## 5. 纯本地表单任务模式与离线回归测试
+## 5. 纯本地表单任务模式
 
 详细改造设计见 [`docs/本地表单任务兼容改造设计方案.md`](docs/本地表单任务兼容改造设计方案.md)。
 
-- **当前纯本地模式（PES 与 MySQL 入口已注释保留）**：`task.c`、`Parameter_Set.c`、`main.c`、`rssi_collector.c` 中调用 PES TCP 与 MySQL 同步的入口已注释停用，底盘起/终点扫码校验已从 `TCP_UDP_type == 2` 解耦，本地任务照常执行起点与转弯板扫码校验；无 `sku_data.csv` 或无待执行任务行时，本地线程静默待命。
-- **本地任务配置 (`config/local_task.conf`)**：默认 `execute_enable=1`、`handover_points=1/1/1`（支持逗号分隔多层交接点）、`db_sync_write_enable=0`；非货位/禁放点统一由 `position_data.csv` 中的 `location=0` 控制，无需手配 `3/1/1`。
-- **本地点位地图 (`position_data.csv`)**：根目录已内置标准 8 列初始点位表（`xyz,distance_x,distance_y,state,junction,RSSI,pallet_id,location`，兼容旧 5/6/7 列输入），热力图同步兼容 6/7/8 列。上车前请按现场实物核对表中 `state` 与 `pallet_id`。
-- **本地任务异常处理**：遇车辆故障、货位阻塞或转弯板扫码冲突时，本地任务立即将 `task_data.csv` 与 `sku_data.csv` 标为 `失败` 并停止后续队列，需人工清错与核对 CSV 后重新下发（已移除网页任务异常恢复功能）。
-- **离线回归自测（无需硬件 / MySQL / ROS 2）**：
-
-```bash
-python3 test/unit/run_local_compat_tests.py
-```
+- **当前纯本地模式（PES 与 MySQL 入口已注释保留）**：`task.c`、`Parameter_Set.c`、`main.c`、`rssi_collector.c` 中调用 PES TCP 与 MySQL 同步的入口已注释停用，底盘起/终点扫码校验已从 `TCP_UDP_type == 2` 解耦，本地任务照常执行起点与转弯板扫码校验；`runtime/` 中无 `sku_data.csv` 或无待执行任务行时，本地线程静默待命。
+- **本地任务配置 (`runtime/config/local_task.conf`)**：默认 `execute_enable=1`、`handover_points=1/1/1`（支持逗号分隔多层交接点）、`db_sync_write_enable=0`；非货位/禁放点统一由 `runtime/position_data.csv` 中的 `location=0` 控制，无需手配 `3/1/1`。
+- **本地点位地图 (`runtime/position_data.csv`)**：模板位于 `ros2_ws/src/shuttle_core/config/position_data.csv`（标准 8 列：`xyz,distance_x,distance_y,state,junction,RSSI,pallet_id,location`，兼容旧 5/6/7 列输入），首次启动自动拷贝至 `runtime/position_data.csv`，热力图同步兼容 6/7/8 列。上车前请按现场实物核对 `runtime/position_data.csv` 中的 `state` 与 `pallet_id`。
+- **本地任务异常处理**：遇车辆故障、货位阻塞或转弯板扫码冲突时，本地任务立即将 `runtime/task_data.csv` 与 `runtime/sku_data.csv` 标为 `失败` 并停止后续队列，需人工清错与核对 CSV 后重新下发（已移除网页任务异常恢复功能）。
