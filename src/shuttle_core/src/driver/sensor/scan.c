@@ -960,7 +960,7 @@ static void serial_receive_and_process_data(int fd)
 }
 
 
-/********************接口函数*************************/
+// 接口函数
 
 /**
  * @brief 扫码读数据（对外接口）
@@ -1064,7 +1064,7 @@ void Clear_Scan_Data(void)
     scan_data.z = 0;
     scan_data.scan_flag = 0;
     scan_data.commu_timeout = 0;
-    /* valid_sequence 是单调递增代次，复位清码时不回退，防旧码被误判为新扫码。 */
+    // valid_sequence 是只增不减的扫码序号，复位清码时不回退，防止旧码被误判为新扫码。
     pthread_mutex_unlock(&Scan_mutex);
 //    LOG_INFO("scan.c: Clear scan data\n");
 }

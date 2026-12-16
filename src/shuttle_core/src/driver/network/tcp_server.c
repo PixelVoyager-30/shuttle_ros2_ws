@@ -38,7 +38,7 @@ static pthread_t tcp_server_tid = 0;
 static volatile sig_atomic_t tcp_server_running = 0;
 static volatile unsigned int tcp_server_generation = 0;
 
-/* 同一时间只允许一个 WCS 客户端连接 */
+// 同一时间只允许一个 WCS 客户端连接
 static int tcp_client_fd = -1;
 static int tcp_client_active = 0;
 static pthread_mutex_t tcp_state_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -53,7 +53,7 @@ long long Get_Current_Time_Ms(void)
     return (long long)tv.tv_sec * 1000 + tv.tv_usec / 1000;
 }
 
-/* 发送完整缓冲区，避免短写；MSG_NOSIGNAL 防止客户端断开时触发 SIGPIPE */
+// 发送完整缓冲区，避免短写；MSG_NOSIGNAL 防止客户端断开时触发 SIGPIPE
 static int tcp_send_all(int fd, const unsigned char *buf, int len)
 {
     int sent = 0;
@@ -154,7 +154,7 @@ void *Wcs_Tcp_Client_Thread(void *arg)
 
             last_report_time = current_time;
 
-            /* 先取出状态再解锁，避免重复解锁和锁外读取共享数据 */
+            // 先取出状态再解锁，避免重复解锁和锁外读取共享数据
             pthread_mutex_lock(&RamData_mutex);
             stopped = (RamData.run_begin == order_stop);
             current_err = RamData.err_total;
@@ -180,7 +180,7 @@ void *Wcs_Tcp_Client_Thread(void *arg)
         usleep(10000);
     }
 
-    /* 清理连接，并通知 Tcp_Server_Stop() 客户端线程已退出 */
+    // 清理连接，并通知 Tcp_Server_Stop() 客户端线程已退出
     pthread_mutex_lock(&tcp_state_mutex);
     if (tcp_client_fd == client_fd)
     {
@@ -244,7 +244,7 @@ int Tcp_Server_Start(void)
         return -1;
     }
 
-    /* accept 使用非阻塞 + select，停止时不会被 accept 卡住 */
+    // accept 使用非阻塞 + select，停止时不会被 accept 卡住
     flags = fcntl(tcp_server_fd, F_GETFL, 0);
     if (flags >= 0) {
         fcntl(tcp_server_fd, F_SETFL, flags | O_NONBLOCK);
@@ -339,7 +339,7 @@ void Tcp_Server_Loop(void)
         param->client_fd = client_fd;
         memcpy(&param->client_addr, &client_addr, sizeof(client_addr));
 
-        /* 登记客户端，保证 Stop 能看到并关闭它 */
+        // 登记客户端，保证 Stop 能看到并关闭它
         pthread_mutex_lock(&tcp_state_mutex);
         if (!tcp_server_running || tcp_client_active) {
             pthread_mutex_unlock(&tcp_state_mutex);
@@ -385,26 +385,26 @@ void Tcp_Server_Stop(void)
 
     tcp_server_running = 0;
 
-    /* 唤醒客户端线程，避免它阻塞在 select/recv */
+    // 唤醒客户端线程，避免它阻塞在 select/recv
     pthread_mutex_lock(&tcp_state_mutex);
     if (tcp_client_fd >= 0) {
         shutdown(tcp_client_fd, SHUT_RDWR);
     }
     pthread_mutex_unlock(&tcp_state_mutex);
 
-    /* 等 accept 线程退出（select 最多等待 ACCEPT_TIMEOUT_MS） */
+    // 等 accept 线程退出（select 最多等待 ACCEPT_TIMEOUT_MS）
     if (tcp_server_tid != 0) {
         pthread_join(tcp_server_tid, NULL);
         tcp_server_tid = 0;
     }
 
-    /* 关闭监听端口，之后新客户端无法再连入 */
+    // 关闭监听端口，之后新客户端无法再连入
     if (tcp_server_fd >= 0) {
         close(tcp_server_fd);
         tcp_server_fd = -1;
     }
 
-    /* 客户端线程是 detached，用条件变量等待其完成清理 */
+    // 客户端线程是 detached，用条件变量等待其完成清理
     clock_gettime(CLOCK_REALTIME, &ts);
     ts.tv_sec += CLIENT_STOP_TIMEOUT_S;
 
@@ -448,7 +448,7 @@ int Tcp_Server_Init(void)
         return -1;
     }
 
-    /* 新的一代服务端，旧客户端线程据此退出，避免 Stop 超时后又被重新拉起 */
+    // 新的一代服务端，旧客户端线程据此退出，避免 Stop 超时后又被重新拉起
     pthread_mutex_lock(&tcp_state_mutex);
     tcp_server_generation++;
     pthread_mutex_unlock(&tcp_state_mutex);

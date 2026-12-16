@@ -10,11 +10,11 @@ static int g_mutex_initialized = 0;
 static HDCMDACK   main_to_rcs_data; //传递给rcs的数据
 pthread_mutex_t main_to_rcs_data_mutex;
 
-// static void Updata_To_Rcs_Data(HDCMDACK *main_to_rcs_data); /* 纯本地模式暂不向 PES 上报，后续兼容 PES 时恢复 */
+// static void Updata_To_Rcs_Data(HDCMDACK *main_to_rcs_data); // 纯本地模式暂不向 PES 上报，后续兼容 PES 时恢复
 static void Sync_Local_Runtime_State(void);
 static void Check_Total_Error(void);
 static void process_travel_control(void);
-// void camera_test(void); /* 四相机开机自检，当前双相机测试车环境暂不启用，后续恢复四相机时取消注释 */
+// void camera_test(void); // 四相机开机自检，当前双相机测试车暂不启用，后续恢复四相机时取消注释
 
 int Task_IsLocalMode(void)
 {
@@ -118,18 +118,17 @@ int Init_Model(void)
      }
 
 
-    /* 当前测试车无 485 电池模块，暂停电池初始化（battery.{h,c} 保留，盛央现场车恢复）：
-    ret = Battery_Init();
-    if (ret != 0) {
-        LOG_ERROR("Battery_Init() 失败, 错误码=%d", ret);
-        // 关闭已初始化的资源
-        IO_Close();
-        Can_Close();
-        Scan_Close();
-        Destroy_Mutex();
-        return ret;
-    }
-    */
+    // 当前测试车无 485 电池模块，暂停电池初始化（battery.{h,c} 保留，盛央现场车恢复）：
+    //    ret = Battery_Init();
+    //    if (ret != 0) {
+    //        LOG_ERROR("Battery_Init() 失败, 错误码=%d", ret);
+    //        // 关闭已初始化的资源
+    //        IO_Close();
+    //        Can_Close();
+    //        Scan_Close();
+    //        Destroy_Mutex();
+    //        return ret;
+    //    }
      
 
 
@@ -141,7 +140,7 @@ int Init_Model(void)
          IO_Close();
          Can_Close();
          Scan_Close();
-         // Battery_Close(); /* 测试车无 485 电池 */
+         // Battery_Close(); // 测试车无 485 电池
          Destroy_Mutex();
          return ret;
      }
@@ -154,52 +153,51 @@ int Init_Model(void)
         IO_Close();
         Can_Close();
         Scan_Close();
-        // Battery_Close(); /* 测试车无 485 电池 */
+        // Battery_Close(); // 测试车无 485 电池
         Destroy_Mutex();
         return ret;
     }
     
-    /* 当前纯本地模式暂不连接上位机 PES / WCS，后续兼容 PES 时恢复：
-    if(FlashInfo.TCP_UDP_type == 2)
-    {
-
-
-        //初始化rcs-tcp_client
-        ret = Tcp_Client_Init();
-        if (ret != 0) {
-            LOG_ERROR("Tcp_Client_Init() 失败, 错误码=%d", ret);
-            // 关闭已初始化的资源
-            Close_Udp_Socket();
-            IO_Close();
-            Can_Close();
-            Scan_Close();
-            Battery_Close();
-            Web_Control_Stop();
-            Destroy_Mutex();
-            return ret;
-        }
-
-    }else if (FlashInfo.TCP_UDP_type == 0)   
-    {
-        //初始化wcs-tcp-sever
-        ret = Tcp_Server_Init();
-        if (ret != 0) {
-            LOG_ERROR("Tcp_Server_Init() 失败, 错误码=%d", ret);
-            // 关闭已初始化的资源
-            Close_Udp_Socket();
-            IO_Close();
-            Can_Close();
-            Scan_Close();
-            Battery_Close();
-            Web_Control_Stop();
-            Destroy_Mutex();
-            return ret;
-        }        
-    }
-    */
+    // 当前纯本地模式暂不连接上位机 PES / WCS，后续兼容 PES 时恢复：
+    //    if(FlashInfo.TCP_UDP_type == 2)
+    //    {
+    //
+    //
+    //        //初始化rcs-tcp_client
+    //        ret = Tcp_Client_Init();
+    //        if (ret != 0) {
+    //            LOG_ERROR("Tcp_Client_Init() 失败, 错误码=%d", ret);
+    //            // 关闭已初始化的资源
+    //            Close_Udp_Socket();
+    //            IO_Close();
+    //            Can_Close();
+    //            Scan_Close();
+    //            Battery_Close();
+    //            Web_Control_Stop();
+    //            Destroy_Mutex();
+    //            return ret;
+    //        }
+    //
+    //    }else if (FlashInfo.TCP_UDP_type == 0)
+    //    {
+    //        //初始化wcs-tcp-sever
+    //        ret = Tcp_Server_Init();
+    //        if (ret != 0) {
+    //            LOG_ERROR("Tcp_Server_Init() 失败, 错误码=%d", ret);
+    //            // 关闭已初始化的资源
+    //            Close_Udp_Socket();
+    //            IO_Close();
+    //            Can_Close();
+    //            Scan_Close();
+    //            Battery_Close();
+    //            Web_Control_Stop();
+    //            Destroy_Mutex();
+    //            return ret;
+    //        }
+    //    }
     LOG_INFO("当前为纯本地任务模式，已跳过 PES/WCS TCP 网络初始化");
 
-    /* 加载本地表单独立配置（config/local_task.conf 不存在时静默回退默认值）。 */
+    // 加载本地表单独立配置（config/local_task.conf 不存在时静默回退默认值）。
     LocalTaskConfig_Load(NULL);
 
     if (!RssiStart())
@@ -230,21 +228,19 @@ void Close_Model(void)
     Can_Close();
 	IO_Close();
     Close_Udp_Socket();
-    // Battery_Close(); /* 测试车无 485 电池，后续现场车恢复 */
+    // Battery_Close(); // 测试车无 485 电池，后续现场车恢复
     Scan_Close();
     Web_Control_Stop();
     camera_udp_close();
-    /* 当前纯本地模式未启动 PES/WCS 网络线程，后续兼容 PES 时恢复：
-    Tcp_Client_Close();
-    Tcp_Server_Stop();
-    */
+    // 当前纯本地模式未启动 PES/WCS 网络线程，后续兼容 PES 时恢复：
+    //    Tcp_Client_Close();
+    //    Tcp_Server_Stop();
     Destroy_Mutex();
-    /* ov_v/ov_v_1 由 scripts/stop_ros2.sh 统一停止，主程序只释放自身资源（与 shuttle-本地任务 保持一致）：
-    system("bash /home/linux/linux_shuttle/shuttle/ov_v/run_dis_stop.sh");
-    system("bash /home/linux/linux_shuttle/shuttle/ov_v_1/run_dis_stop.sh");
-    system("bash /home/linux/linux_shuttle/shuttle/ov_v_2/run_dis_stop.sh");
-    system("bash /home/linux/linux_shuttle/shuttle/ov_v_3/run_dis_stop.sh");
-    */
+    // ov_v/ov_v_1 由 scripts/stop_ros2.sh 统一停止，主程序只释放自身资源（与 shuttle-本地任务 保持一致）：
+    //    system("bash /home/linux/linux_shuttle/shuttle/ov_v/run_dis_stop.sh");
+    //    system("bash /home/linux/linux_shuttle/shuttle/ov_v_1/run_dis_stop.sh");
+    //    system("bash /home/linux/linux_shuttle/shuttle/ov_v_2/run_dis_stop.sh");
+    //    system("bash /home/linux/linux_shuttle/shuttle/ov_v_3/run_dis_stop.sh");
     DistanceClose();
 }
 
@@ -258,7 +254,7 @@ void Get_Model_Data(void)
     Get_Distance_Data(&g_distance_data);
     Get_Web_Data(&g_web_data);
     Get_Scan_Data(&g_scan_data);
-    // Get_Battery_Data(&g_battery_data); /* 测试车无 485 电池，后续现场车恢复 */
+    // Get_Battery_Data(&g_battery_data); // 测试车无 485 电池，后续现场车恢复
 }
 
 static volatile int g_task_running = 1;
@@ -271,9 +267,9 @@ void Set_Task_Stop(void)
 
 void Task_Run(void)
 {
-    // static int client_close_flag = 0; /* 纯本地模式暂不启停 PES 连接 */
+    // static int client_close_flag = 0; // 纯本地模式暂不启停 PES 连接
     static cal_speed_time = 0;
-    // static unsigned char camera_test_flag = 0; /* 四相机开机自检在双相机测试车暂不启用 */
+    // static unsigned char camera_test_flag = 0; // 四相机开机自检在双相机测试车暂不启用
     RamData.componentType = 1;
     while(g_task_running)
     {
@@ -317,34 +313,32 @@ void Task_Run(void)
         #if TRAV_MAP_ENABLE
         if(RamData.run_all_map)
         {
-            /* 纯本地模式未连接 PES，无需断开/重连 Tcp_Client：
-            if(FlashInfo.TCP_UDP_type == 2 && client_close_flag==0)
-            {
-                Tcp_Client_Close();
-            }
-            client_close_flag = 1;
-            */
+            // 纯本地模式未连接 PES，无需断开/重连 Tcp_Client：
+            //            if(FlashInfo.TCP_UDP_type == 2 && client_close_flag==0)
+            //            {
+            //                Tcp_Client_Close();
+            //            }
+            //            client_close_flag = 1;
             process_travel_control();
         }
-        /* else if(RamData.run_all_map == 0)
-        {
-            if(client_close_flag == 1)
-            {
-                client_close_flag = 0;
-                if(FlashInfo.TCP_UDP_type == 2)
-                {
-                    Tcp_Client_Init();
-                }
-            }
-        } */
+        // else if(RamData.run_all_map == 0)
+        //        {
+        //            if(client_close_flag == 1)
+        //            {
+        //                client_close_flag = 0;
+        //                if(FlashInfo.TCP_UDP_type == 2)
+        //                {
+        //                    Tcp_Client_Init();
+        //                }
+        //            }
+        //        }
         #endif
-        /* 当前双相机测试车无前/左相机，关闭四相机开机自检，后续切回四相机环境时恢复：
-        if(camera_test_flag == 0)
-        {
-            camera_test();
-            camera_test_flag = 1;
-        }
-        */
+        // 当前双相机测试车无前/左相机，关闭四相机开机自检，后续切回四相机环境时恢复：
+        //        if(camera_test_flag == 0)
+        //        {
+        //            camera_test();
+        //            camera_test_flag = 1;
+        //        }
         LocalExecution_EndControlCycle();
 
         //50ms
@@ -498,10 +492,12 @@ static void Sync_Local_Runtime_State(void)
     int cancel_rssi = 0;
 
     pthread_mutex_lock(&RamData_mutex);
+    // 1. 存在总故障时将当前任务结果标为 0x03（失败），方便本地任务线程及时感知
     if (RamData.err_total)
     {
         RamData.taskResult = 0x03;
     }
+    // 2. 网页未激活或切回手动时，切回手动模式并用最新扫码坐标刷新车辆逻辑位置
     if (RamData.web_mode == 0)
     {
         cancel_rssi = 1;
@@ -512,124 +508,124 @@ static void Sync_Local_Runtime_State(void)
     }
     pthread_mutex_unlock(&RamData_mutex);
 
+    // 3. 切回手动后在锁外取消未完成的信号采集，避免持锁调用外部模块
     if (cancel_rssi)
     {
         RssiCancelSample();
     }
 }
 
-/* 当前纯本地模式暂不组装 PES 上报帧，原函数保留注释以便后续兼容 PES 时恢复：
-static void Updata_To_Rcs_Data(HDCMDACK *main_to_rcs_data)
-{
-    if (!main_to_rcs_data) {
-        LOG_ERROR("NULL pointer");
-        return;
-    }
-    if(RamData.err_total)
-    {
-        RamData.taskResult = 0x03;
-    }
-
-    pthread_mutex_lock(&main_to_rcs_data_mutex);
-    main_to_rcs_data->firstFrame = 0x20cd;          //数据头
-    main_to_rcs_data->length[0] = sizeof(HDCMDACK)>>8;	//长度
-    main_to_rcs_data->length[1] = sizeof(HDCMDACK);	//长度
-    
-                                                    // 报文唯一标识
-    main_to_rcs_data->deviveType = 1;               //设备类型  1：穿梭板（华德）
-    main_to_rcs_data->deviceNo = FlashInfo.board_id;//设备编号
-    pthread_mutex_lock(&RamData_mutex);
-    if (RamData.task_source == SHUTTLE_TASK_SOURCE_PES)
-    {
-        RamData.pes_taskResult = RamData.taskResult;
-    }
-    main_to_rcs_data->taskNo = RamData.pes_taskNo;         //PES独立任务编号
-    main_to_rcs_data->taskResult = RamData.pes_taskResult; //PES独立任务结果
-    pthread_mutex_unlock(&RamData_mutex);
-    if(RamData.web_mode == 0)
-    {
-        RssiCancelSample();
-        RamData.run_mode = 0;
-        RamData.TP_target_point[0] = g_scan_data.x;
-        RamData.TP_target_point[1] = g_scan_data.y;
-        RamData.TP_target_point[2] = g_scan_data.z;            
-    }
-    main_to_rcs_data->start_point[0] = RamData.TP_target_point[0];//起始点坐标
-    main_to_rcs_data->start_point[1] = RamData.TP_target_point[1];
-    main_to_rcs_data->start_point[2] = RamData.TP_target_point[2];
-    if((RamData.jack_dir == 2) || (RamData.jack_dir == 3) || (RamData.run_begin == order_run_front_check2) || (RamData.run_begin == order_run_front) || (RamData.run_begin == order_run_front_zero))//直行距离
-    {
-        main_to_rcs_data->distance[0] = (int)g_can_data.Zrun>>24;    //直行距离
-        main_to_rcs_data->distance[1] = (int)g_can_data.Zrun>>16;
-        main_to_rcs_data->distance[2] = (int)g_can_data.Zrun>>8;
-        main_to_rcs_data->distance[3] = (int)g_can_data.Zrun;
-    }else
-    {
-        main_to_rcs_data->distance[0] = (int)g_can_data.Hrun>>24;    //横行距离
-        main_to_rcs_data->distance[1] = (int)g_can_data.Hrun>>16;
-        main_to_rcs_data->distance[2] = (int)g_can_data.Hrun>>8;
-        main_to_rcs_data->distance[3] = (int)g_can_data.Hrun;
-    }
-
-    if(g_scan_data.scan_flag)
-    {
-        main_to_rcs_data->curBarcode[0] = g_scan_data.property; //扫码值
-        main_to_rcs_data->curBarcode[1] = g_scan_data.x;
-        main_to_rcs_data->curBarcode[2] = g_scan_data.y;
-        main_to_rcs_data->curBarcode[3] = g_scan_data.z;
-    }
-    if(RamData.run_mode == 0)
-    {
-        main_to_rcs_data->carState = 4;             //小车状态，1就绪；2任务中；3充电中；4管制；5异常
-    }else 
-    {
-        if(RamData.run_begin == order_stop)
-        {
-            if (RamData.err_total)
-            {
-                main_to_rcs_data->carState = 5;   
-            }
-            // else if(show_data[42] == 1)
-            else if(0)
-            {
-                main_to_rcs_data->carState = 3;
-            }else
-            {
-                main_to_rcs_data->carState = 1;   
-            }
-        }else
-        {
-            main_to_rcs_data->carState = 2;
-        }
-    }
-                                                            
-    if(RamData.jack_dir == 3){
-        main_to_rcs_data->palletState = 1;		                //举起状态
-    }else if((RamData.jack_dir == 1)||(RamData.jack_dir == 2)){
-        main_to_rcs_data->palletState = 0;
-    }
-    if(RamData.jack_dir == 1) 
-    {
-        main_to_rcs_data->reserveState = 0x24;								
-    }else if((RamData.jack_dir == 2)||(RamData.jack_dir == 3)) //巷道/货位
-    {
-        main_to_rcs_data->reserveState = 0x13;
-    }
-    main_to_rcs_data->moveDir = RamData.move_dir;               //移动方向 
-    main_to_rcs_data->hasrack = g_IO.Front_thing|g_IO.Back_thing;	//是否带货
-    //电量: 485通讯正常时上报实际电量百分比(0-100)   
-    main_to_rcs_data->electric = (unsigned char)(g_battery_data.percentage / 10);
-
-    main_to_rcs_data->error[0] = RamData.Err_state[0];                      //错误字
-    main_to_rcs_data->error[1] = RamData.Err_state[1];
-    main_to_rcs_data->error[2] = RamData.Err_state[2];
-    main_to_rcs_data->error[3] = RamData.Err_state[3];    
-
-    main_to_rcs_data->endFrame = 0xba02;
-    pthread_mutex_unlock(&main_to_rcs_data_mutex);
-
-}
-*/
+//  当前纯本地模式暂不组装 PES 上报帧，原函数保留注释以便后续兼容 PES 时恢复：
+// static void Updata_To_Rcs_Data(HDCMDACK *main_to_rcs_data)
+// {
+//     if (!main_to_rcs_data) {
+//         LOG_ERROR("NULL pointer");
+//         return;
+//     }
+//     if(RamData.err_total)
+//     {
+//         RamData.taskResult = 0x03;
+//     }
+//
+//     pthread_mutex_lock(&main_to_rcs_data_mutex);
+//     main_to_rcs_data->firstFrame = 0x20cd;          //数据头
+//     main_to_rcs_data->length[0] = sizeof(HDCMDACK)>>8;	//长度
+//     main_to_rcs_data->length[1] = sizeof(HDCMDACK);	//长度
+//
+//                                                     // 报文唯一标识
+//     main_to_rcs_data->deviveType = 1;               //设备类型  1：穿梭板（华德）
+//     main_to_rcs_data->deviceNo = FlashInfo.board_id;//设备编号
+//     pthread_mutex_lock(&RamData_mutex);
+//     if (RamData.task_source == SHUTTLE_TASK_SOURCE_PES)
+//     {
+//         RamData.pes_taskResult = RamData.taskResult;
+//     }
+//     main_to_rcs_data->taskNo = RamData.pes_taskNo;         //PES独立任务编号
+//     main_to_rcs_data->taskResult = RamData.pes_taskResult; //PES独立任务结果
+//     pthread_mutex_unlock(&RamData_mutex);
+//     if(RamData.web_mode == 0)
+//     {
+//         RssiCancelSample();
+//         RamData.run_mode = 0;
+//         RamData.TP_target_point[0] = g_scan_data.x;
+//         RamData.TP_target_point[1] = g_scan_data.y;
+//         RamData.TP_target_point[2] = g_scan_data.z;
+//     }
+//     main_to_rcs_data->start_point[0] = RamData.TP_target_point[0];//起始点坐标
+//     main_to_rcs_data->start_point[1] = RamData.TP_target_point[1];
+//     main_to_rcs_data->start_point[2] = RamData.TP_target_point[2];
+//     if((RamData.jack_dir == 2) || (RamData.jack_dir == 3) || (RamData.run_begin == order_run_front_check2) || (RamData.run_begin == order_run_front) || (RamData.run_begin == order_run_front_zero))//直行距离
+//     {
+//         main_to_rcs_data->distance[0] = (int)g_can_data.Zrun>>24;    //直行距离
+//         main_to_rcs_data->distance[1] = (int)g_can_data.Zrun>>16;
+//         main_to_rcs_data->distance[2] = (int)g_can_data.Zrun>>8;
+//         main_to_rcs_data->distance[3] = (int)g_can_data.Zrun;
+//     }else
+//     {
+//         main_to_rcs_data->distance[0] = (int)g_can_data.Hrun>>24;    //横行距离
+//         main_to_rcs_data->distance[1] = (int)g_can_data.Hrun>>16;
+//         main_to_rcs_data->distance[2] = (int)g_can_data.Hrun>>8;
+//         main_to_rcs_data->distance[3] = (int)g_can_data.Hrun;
+//     }
+//
+//     if(g_scan_data.scan_flag)
+//     {
+//         main_to_rcs_data->curBarcode[0] = g_scan_data.property; //扫码值
+//         main_to_rcs_data->curBarcode[1] = g_scan_data.x;
+//         main_to_rcs_data->curBarcode[2] = g_scan_data.y;
+//         main_to_rcs_data->curBarcode[3] = g_scan_data.z;
+//     }
+//     if(RamData.run_mode == 0)
+//     {
+//         main_to_rcs_data->carState = 4;             //小车状态，1就绪；2任务中；3充电中；4管制；5异常
+//     }else
+//     {
+//         if(RamData.run_begin == order_stop)
+//         {
+//             if (RamData.err_total)
+//             {
+//                 main_to_rcs_data->carState = 5;
+//             }
+//             // else if(show_data[42] == 1)
+//             else if(0)
+//             {
+//                 main_to_rcs_data->carState = 3;
+//             }else
+//             {
+//                 main_to_rcs_data->carState = 1;
+//             }
+//         }else
+//         {
+//             main_to_rcs_data->carState = 2;
+//         }
+//     }
+//
+//     if(RamData.jack_dir == 3){
+//         main_to_rcs_data->palletState = 1;		                //举起状态
+//     }else if((RamData.jack_dir == 1)||(RamData.jack_dir == 2)){
+//         main_to_rcs_data->palletState = 0;
+//     }
+//     if(RamData.jack_dir == 1)
+//     {
+//         main_to_rcs_data->reserveState = 0x24;
+//     }else if((RamData.jack_dir == 2)||(RamData.jack_dir == 3)) //巷道/货位
+//     {
+//         main_to_rcs_data->reserveState = 0x13;
+//     }
+//     main_to_rcs_data->moveDir = RamData.move_dir;               //移动方向
+//     main_to_rcs_data->hasrack = g_IO.Front_thing|g_IO.Back_thing;	//是否带货
+//     //电量: 485通讯正常时上报实际电量百分比(0-100)
+//     main_to_rcs_data->electric = (unsigned char)(g_battery_data.percentage / 10);
+//
+//     main_to_rcs_data->error[0] = RamData.Err_state[0];                      //错误字
+//     main_to_rcs_data->error[1] = RamData.Err_state[1];
+//     main_to_rcs_data->error[2] = RamData.Err_state[2];
+//     main_to_rcs_data->error[3] = RamData.Err_state[3];
+//
+//     main_to_rcs_data->endFrame = 0xba02;
+//     pthread_mutex_unlock(&main_to_rcs_data_mutex);
+//
+// }
 
 void Get_To_Rcs_Data(HDCMDACK *ack_rcs_send)
 {
@@ -680,13 +676,12 @@ static void Check_Total_Error(void)
 
     //检查总错误状态
     pthread_mutex_lock(&RamData_mutex);
-    /* 测试车无 485 电池模块，关闭低电量与电池通讯超时检测（后续现场车恢复）：
-    BatLowPowerCheck(); //低电压检查
-    if(g_battery_data.commu_timeout == 1) //电池通讯超时检测
-    {
-        Err_bat_comm_timeout = 1;
-    }
-    */
+    // 测试车无 485 电池模块，关闭低电量与电池通讯超时检测（后续现场车恢复）：
+    //    BatLowPowerCheck(); //低电压检查
+    //    if(g_battery_data.commu_timeout == 1) //电池通讯超时检测
+    //    {
+    //        Err_bat_comm_timeout = 1;
+    //    }
     if(g_IO.commu_timeout == 1) //IO通讯超时检测
     {
         Err_IO_comm_timeout = 1;
@@ -732,168 +727,167 @@ static void Check_Total_Error(void)
 
 
 
-/* 四相机开机自检函数（当前双相机测试车环境暂不启用，后续切回四相机环境时恢复）：
-void camera_test(void)
-{
-    static int test_count = 0;
-    static int test_flag = 0;
-    static int front_camera_error = 0;
-    static int back_camera_error = 0;
-    static int left_camera_error = 0;
-    static int right_camera_error = 0;
-    if(test_flag == 0)
-    {
-        //相机测试
-        //前
-        avoid_obstacle.dir = TF_front;
-        ++test_count;
-        if(test_count < 80) //4s
-        {
-            return;
-        }
-        if(test_count == 81)
-        {
-            Pause_Udp_Request();
-            sleep(0.1);
-            Switch_To_Zone1(UDP_PORT_FRONT);	
-            sleep(0.1);			
-            Resume_Udp_Request();
-        }
-        if(++test_count < 160) //4s
-        {
-            return;
-        }
-        if(Err_radar_comm_timeout == 1)
-        {
-            LOG_ERROR("前避障相机索引1通信超时,重启前相机服务");
-            front_camera_error = 1;
-            // system("nohup bash /home/linux/linux_shuttle/ov_v/run_dis_start.sh > /dev/null 2>&1 &");
-        }
-        Err_radar_comm_timeout = 0;
-        //前
-        if(test_count == 161)
-        {
-            avoid_obstacle.dir = TF_front;
-            Pause_Udp_Request();
-            sleep(0.1);
-            Switch_To_Zone2(UDP_PORT_FRONT);	
-            sleep(0.1);			
-            Resume_Udp_Request();
-        }
-        if(++test_count < 240) //4s
-        {
-            return;
-        }
-        if(Err_radar_comm_timeout == 1)
-        {
-            LOG_ERROR("前避障相机索引2通信超时,重启前相机服务");
-            front_camera_error = 1;
-
-            // system("nohup bash /home/linux/linux_shuttle/ov_v/run_dis_start.sh > /dev/null 2>&1 &");
-        }
-        Err_radar_comm_timeout = 0;
-
-        //后
-        if(test_count == 241)
-        {
-            Pause_Udp_Request();
-            sleep(0.1);
-            Switch_To_Zone1(UDP_PORT_BACK);	
-            sleep(0.1);			
-            Resume_Udp_Request();
-            avoid_obstacle.dir = TF_back;
-        }
-        if (++test_count < 320) //4s
-        {
-            return;
-        }
-        if(Err_radar_comm_timeout == 1)
-        {
-            LOG_ERROR("后避障相机索引1通信超时,重启后相机服务");
-            back_camera_error = 1;
-            // system("nohup bash /home/linux/linux_shuttle/ov_v_1/run_dis_start.sh > /dev/null 2>&1 &");
-        }    
-        Err_radar_comm_timeout = 0;
-
-        if (test_count == 321)
-        {
-            Pause_Udp_Request();
-            sleep(0.1);
-            Switch_To_Zone2(UDP_PORT_BACK);	
-            sleep(0.1);			
-            Resume_Udp_Request();         
-        }
-        if(++test_count < 400) //4s
-        {
-            return;
-        }
-        if(Err_radar_comm_timeout == 1)
-        {
-            LOG_ERROR("后避障相机索引2通信超时,重启后相机服务");
-            back_camera_error = 1;
-            // system("nohup bash /home/linux/linux_shuttle/ov_v_1/run_dis_start.sh > /dev/null 2>&1 &");
-        }    
-        Err_radar_comm_timeout = 0; 
-        //左
-        if(test_count == 401)
-        {
-            avoid_obstacle.dir = TF_left_F;
-        }
-        if(++test_count < 480) //4s
-        {
-            return;
-        }
-        if(Err_radar_comm_timeout == 1)
-        {
-            LOG_ERROR("左避障相机通信超时,重启左相机服务");
-            left_camera_error = 1;
-            // system("nohup bash /home/linux/linux_shuttle/ov_v_2/run_dis_start.sh > /dev/null 2>&1 &");
-        }
-        Err_radar_comm_timeout = 0;
-        //右
-        if(test_count == 481)
-        {
-            avoid_obstacle.dir = TF_right_F;
-        }
-        if(++test_count < 560) //4s
-        {
-            return;
-        }
-        if(Err_radar_comm_timeout == 1)
-        {
-            LOG_ERROR("右避障相机通信超时,重启右相机服务");
-            right_camera_error = 1;
-            // system("nohup bash /home/linux/linux_shuttle/ov_v_2/run_dis_start.sh > /dev/null 2>&1 &");
-        }
-       
-        if(RamData.front_camera_error)
-        {
-            avoid_obstacle.dir = TF_front;
-        }else if(RamData.back_camera_error)
-        {
-            avoid_obstacle.dir = TF_back;
-        }else if(RamData.left_camera_error)
-        {
-            avoid_obstacle.dir = TF_left_F;
-        }else if(RamData.right_camera_error)
-        {
-            avoid_obstacle.dir = TF_right_F;
-        }
-         if(test_count > 561 && RamData.front_camera_error == 0 && RamData.back_camera_error == 0 &&\
-                                RamData.left_camera_error == 0 && RamData.right_camera_error == 0)
-        {
-            test_flag = 1;
-        }
-
-    }
-
-
-
-
-//    system("nohup bash /home/linux/linux_shuttle/ov_v_1/run_dis_start.sh > /dev/null 2>&1 &");
-
-}
-*/
+//  四相机开机自检函数（当前双相机测试车环境暂不启用，后续切回四相机环境时恢复）：
+// void camera_test(void)
+// {
+//     static int test_count = 0;
+//     static int test_flag = 0;
+//     static int front_camera_error = 0;
+//     static int back_camera_error = 0;
+//     static int left_camera_error = 0;
+//     static int right_camera_error = 0;
+//     if(test_flag == 0)
+//     {
+//         //相机测试
+//         //前
+//         avoid_obstacle.dir = TF_front;
+//         ++test_count;
+//         if(test_count < 80) //4s
+//         {
+//             return;
+//         }
+//         if(test_count == 81)
+//         {
+//             Pause_Udp_Request();
+//             sleep(0.1);
+//             Switch_To_Zone1(UDP_PORT_FRONT);
+//             sleep(0.1);
+//             Resume_Udp_Request();
+//         }
+//         if(++test_count < 160) //4s
+//         {
+//             return;
+//         }
+//         if(Err_radar_comm_timeout == 1)
+//         {
+//             LOG_ERROR("前避障相机索引1通信超时,重启前相机服务");
+//             front_camera_error = 1;
+//             // system("nohup bash /home/linux/linux_shuttle/ov_v/run_dis_start.sh > /dev/null 2>&1 &");
+//         }
+//         Err_radar_comm_timeout = 0;
+//         //前
+//         if(test_count == 161)
+//         {
+//             avoid_obstacle.dir = TF_front;
+//             Pause_Udp_Request();
+//             sleep(0.1);
+//             Switch_To_Zone2(UDP_PORT_FRONT);
+//             sleep(0.1);
+//             Resume_Udp_Request();
+//         }
+//         if(++test_count < 240) //4s
+//         {
+//             return;
+//         }
+//         if(Err_radar_comm_timeout == 1)
+//         {
+//             LOG_ERROR("前避障相机索引2通信超时,重启前相机服务");
+//             front_camera_error = 1;
+//
+//             // system("nohup bash /home/linux/linux_shuttle/ov_v/run_dis_start.sh > /dev/null 2>&1 &");
+//         }
+//         Err_radar_comm_timeout = 0;
+//
+//         //后
+//         if(test_count == 241)
+//         {
+//             Pause_Udp_Request();
+//             sleep(0.1);
+//             Switch_To_Zone1(UDP_PORT_BACK);
+//             sleep(0.1);
+//             Resume_Udp_Request();
+//             avoid_obstacle.dir = TF_back;
+//         }
+//         if (++test_count < 320) //4s
+//         {
+//             return;
+//         }
+//         if(Err_radar_comm_timeout == 1)
+//         {
+//             LOG_ERROR("后避障相机索引1通信超时,重启后相机服务");
+//             back_camera_error = 1;
+//             // system("nohup bash /home/linux/linux_shuttle/ov_v_1/run_dis_start.sh > /dev/null 2>&1 &");
+//         }
+//         Err_radar_comm_timeout = 0;
+//
+//         if (test_count == 321)
+//         {
+//             Pause_Udp_Request();
+//             sleep(0.1);
+//             Switch_To_Zone2(UDP_PORT_BACK);
+//             sleep(0.1);
+//             Resume_Udp_Request();
+//         }
+//         if(++test_count < 400) //4s
+//         {
+//             return;
+//         }
+//         if(Err_radar_comm_timeout == 1)
+//         {
+//             LOG_ERROR("后避障相机索引2通信超时,重启后相机服务");
+//             back_camera_error = 1;
+//             // system("nohup bash /home/linux/linux_shuttle/ov_v_1/run_dis_start.sh > /dev/null 2>&1 &");
+//         }
+//         Err_radar_comm_timeout = 0;
+//         //左
+//         if(test_count == 401)
+//         {
+//             avoid_obstacle.dir = TF_left_F;
+//         }
+//         if(++test_count < 480) //4s
+//         {
+//             return;
+//         }
+//         if(Err_radar_comm_timeout == 1)
+//         {
+//             LOG_ERROR("左避障相机通信超时,重启左相机服务");
+//             left_camera_error = 1;
+//             // system("nohup bash /home/linux/linux_shuttle/ov_v_2/run_dis_start.sh > /dev/null 2>&1 &");
+//         }
+//         Err_radar_comm_timeout = 0;
+//         //右
+//         if(test_count == 481)
+//         {
+//             avoid_obstacle.dir = TF_right_F;
+//         }
+//         if(++test_count < 560) //4s
+//         {
+//             return;
+//         }
+//         if(Err_radar_comm_timeout == 1)
+//         {
+//             LOG_ERROR("右避障相机通信超时,重启右相机服务");
+//             right_camera_error = 1;
+//             // system("nohup bash /home/linux/linux_shuttle/ov_v_2/run_dis_start.sh > /dev/null 2>&1 &");
+//         }
+//
+//         if(RamData.front_camera_error)
+//         {
+//             avoid_obstacle.dir = TF_front;
+//         }else if(RamData.back_camera_error)
+//         {
+//             avoid_obstacle.dir = TF_back;
+//         }else if(RamData.left_camera_error)
+//         {
+//             avoid_obstacle.dir = TF_left_F;
+//         }else if(RamData.right_camera_error)
+//         {
+//             avoid_obstacle.dir = TF_right_F;
+//         }
+//          if(test_count > 561 && RamData.front_camera_error == 0 && RamData.back_camera_error == 0 &&\
+//                                 RamData.left_camera_error == 0 && RamData.right_camera_error == 0)
+//         {
+//             test_flag = 1;
+//         }
+//
+//     }
+//
+//
+//
+//
+// //    system("nohup bash /home/linux/linux_shuttle/ov_v_1/run_dis_start.sh > /dev/null 2>&1 &");
+//
+// }
 
 
 

@@ -13,26 +13,26 @@
  */
 
 #include "param_cjson.h"
-#include <stddef.h>   /* offsetof */
+#include <stddef.h>   // offsetof
 
-/* ============================================================================
- * 字段类型定义
- * ============================================================================ */
+// ============================================================================
+// 字段类型定义
+// ============================================================================
 typedef enum {
-    CJ_TYPE_INT,         /* int 类型 */
-    CJ_TYPE_FLOAT,       /* float 类型 */
-    CJ_TYPE_SHORT,       /* unsigned short 类型 */
-    CJ_TYPE_CHAR_ARRAY,  /* unsigned char 数组类型 */
+    CJ_TYPE_INT,         // int 类型
+    CJ_TYPE_FLOAT,       // float 类型
+    CJ_TYPE_SHORT,       // unsigned short 类型
+    CJ_TYPE_CHAR_ARRAY,  // unsigned char 数组类型
 } CjsonType;
 
-/* ============================================================================
- * FlashInfo 字段映射表
- * ============================================================================ */
+// ============================================================================
+// FlashInfo 字段映射表
+// ============================================================================
 typedef struct {
-    const char *name;       /* JSON 中的键名 */
-    CjsonType   type;       /* 字段类型 */
-    size_t      offset;     /* 在 strflashinfo 结构体中的偏移量 */
-    int         array_size; /* 字符数组的长度（仅 CHAR_ARRAY 有效） */
+    const char *name;       // JSON 中的键名
+    CjsonType   type;       // 字段类型
+    size_t      offset;     // 在 strflashinfo 结构体中的偏移量
+    int         array_size; // 字符数组的长度（仅 CHAR_ARRAY 有效）
 } CjsonFieldEntry;
 
 /**
@@ -40,14 +40,14 @@ typedef struct {
  * @note 使用 offsetof 宏确保结构体字段偏移量始终正确
  */
 static const CjsonFieldEntry field_table[] = {
-    /* ===== 字符数组参数 ===== */
+    // ===== 字符数组参数 =====
     { "MakeTime",          CJ_TYPE_CHAR_ARRAY, offsetof(strflashinfo, MakeTime),          14 },
     { "ip_addr",           CJ_TYPE_CHAR_ARRAY, offsetof(strflashinfo, ip_addr),            4 },
     { "TP_sacn_point",     CJ_TYPE_CHAR_ARRAY, offsetof(strflashinfo, TP_sacn_point),      4 },
     { "ip_wifi",           CJ_TYPE_CHAR_ARRAY, offsetof(strflashinfo, ip_wifi),            4 },
     { "remoteip",          CJ_TYPE_CHAR_ARRAY, offsetof(strflashinfo, remoteip),           4 },
 
-    /* ===== short 参数 ===== */
+    // ===== short 参数 =====
     { "board_id",          CJ_TYPE_SHORT,       offsetof(strflashinfo, board_id),          0 },
     { "ip_port",           CJ_TYPE_SHORT,       offsetof(strflashinfo, ip_port),           0 },
     { "TCP_UDP_type",      CJ_TYPE_SHORT,       offsetof(strflashinfo, TCP_UDP_type),      0 },
@@ -59,7 +59,7 @@ static const CjsonFieldEntry field_table[] = {
     { "udp_demo_port",     CJ_TYPE_SHORT,       offsetof(strflashinfo, udp_demo_port),     0 },
     { "udp_rev_port",      CJ_TYPE_SHORT,       offsetof(strflashinfo, udp_rev_port),      0 },
 
-    /* ===== int 参数（unsigned long） ===== */
+    // ===== int 参数（unsigned long） =====
     { "flex_num",          CJ_TYPE_INT,         offsetof(strflashinfo, flex_num),          0 },
     { "runH_down",         CJ_TYPE_INT,         offsetof(strflashinfo, runH_down),         0 },
     { "runZ_down",         CJ_TYPE_INT,         offsetof(strflashinfo, runZ_down),         0 },
@@ -67,7 +67,7 @@ static const CjsonFieldEntry field_table[] = {
     { "runH_keep",         CJ_TYPE_INT,         offsetof(strflashinfo, runH_keep),         0 },
     { "shukong_mode",      CJ_TYPE_INT,         offsetof(strflashinfo, close_hole_location),0 },
 
-    /* ===== float 参数 ===== */
+    // ===== float 参数 =====
     { "speedS",            CJ_TYPE_FLOAT,       offsetof(strflashinfo, speedS),            0 },
     { "Mileage",           CJ_TYPE_FLOAT,       offsetof(strflashinfo, Mileage),           0 },
     { "HMileage",          CJ_TYPE_FLOAT,       offsetof(strflashinfo, HMileage),          0 },
@@ -100,12 +100,12 @@ static const CjsonFieldEntry field_table[] = {
     { "flex_SD_put",       CJ_TYPE_FLOAT,       offsetof(strflashinfo, flex_SD_put),       0 },
     { "flex_Up_put",       CJ_TYPE_FLOAT,       offsetof(strflashinfo, flex_Up_put),       0 },
 
-    { NULL, 0, 0, 0 }  /* 结束标记 */
+    { NULL, 0, 0, 0 }  // 结束标记
 };
 
-/* ============================================================================
- * 内部辅助函数：通过字段名查找映射表条目
- * ============================================================================ */
+// ============================================================================
+// 内部辅助函数：通过字段名查找映射表条目
+// ============================================================================
 static const CjsonFieldEntry *find_field_entry(const char *name)
 {
     if (!name) return NULL;
@@ -117,9 +117,9 @@ static const CjsonFieldEntry *find_field_entry(const char *name)
     return NULL;
 }
 
-/* ============================================================================
- * 内部辅助函数：从 cJSON 对象中读取指定字段的值，写入 FlashInfo
- * ============================================================================ */
+// ============================================================================
+// 内部辅助函数：从 cJSON 对象中读取指定字段的值，写入 FlashInfo
+// ============================================================================
 
 /**
  * @brief 将 cJSON 数值写入 FlashInfo 对应字段
@@ -168,9 +168,9 @@ static void set_field_from_cjson(const CjsonFieldEntry *entry, cJSON *item)
     }
 }
 
-/* ============================================================================
- * 内部辅助函数：将 FlashInfo 字段的值添加到 cJSON 对象中
- * ============================================================================ */
+// ============================================================================
+// 内部辅助函数：将 FlashInfo 字段的值添加到 cJSON 对象中
+// ============================================================================
 
 /**
  * @brief 将 FlashInfo 指定字段添加为 cJSON 对象的属性
@@ -211,9 +211,9 @@ static void add_field_to_cjson(cJSON *obj, const CjsonFieldEntry *entry)
     }
 }
 
-/* ============================================================================
- * 内部辅助函数：读取整个 JSON 文件内容到字符串
- * ============================================================================ */
+// ============================================================================
+// 内部辅助函数：读取整个 JSON 文件内容到字符串
+// ============================================================================
 
 /**
  * @brief 读取文件全部内容到动态分配的字符串中
@@ -248,9 +248,9 @@ static long read_file_to_string(const char *path, char **out_str)
     return (long)readn;
 }
 
-/* ============================================================================
- * 对外接口：使用 cJSON 从配置文件加载所有参数到 FlashInfo
- * ============================================================================ */
+// ============================================================================
+// 对外接口：使用 cJSON 从配置文件加载所有参数到 FlashInfo
+// ============================================================================
 
 /**
  * @brief 使用 cJSON 从配置文件加载所有参数到 FlashInfo
@@ -261,14 +261,14 @@ int cjson_load_config(const char *path)
 {
     const char *config_path = path ? path : CJSON_CONFIG_FILE_PATH;
 
-    /* 读取 JSON 文件内容 */
+    // 读取 JSON 文件内容
     char *json_str = NULL;
     long readn = read_file_to_string(config_path, &json_str);
     if (readn < 0 || !json_str) {
         return -1;
     }
 
-    /* 使用 cJSON 解析 */
+    // 使用 cJSON 解析
     cJSON *root = cJSON_Parse(json_str);
     free(json_str);
 
@@ -285,7 +285,7 @@ int cjson_load_config(const char *path)
         return -3;
     }
 
-    /* 遍历映射表，从 JSON 中读取每个字段并写入 FlashInfo */
+    // 遍历映射表，从 JSON 中读取每个字段并写入 FlashInfo
     int loaded_count = 0;
     for (int i = 0; field_table[i].name != NULL; i++) {
         const CjsonFieldEntry *entry = &field_table[i];
@@ -303,9 +303,9 @@ int cjson_load_config(const char *path)
     return 0;
 }
 
-/* ============================================================================
- * 对外接口：使用 cJSON 将 FlashInfo 保存到配置文件
- * ============================================================================ */
+// ============================================================================
+// 对外接口：使用 cJSON 将 FlashInfo 保存到配置文件
+// ============================================================================
 
 /**
  * @brief 使用 cJSON 将 FlashInfo 保存到配置文件（原子写入）
@@ -316,19 +316,19 @@ int cjson_save_config(const char *path)
 {
     const char *config_path = path ? path : CJSON_CONFIG_FILE_PATH;
 
-    /* 创建 JSON 对象 */
+    // 创建 JSON 对象
     cJSON *root = cJSON_CreateObject();
     if (!root) {
         LOG_ERROR("param_cjson: 创建 JSON 对象失败\n");
         return -1;
     }
 
-    /* 遍历映射表，将 FlashInfo 的每个字段添加到 JSON 对象 */
+    // 遍历映射表，将 FlashInfo 的每个字段添加到 JSON 对象
     for (int i = 0; field_table[i].name != NULL; i++) {
         add_field_to_cjson(root, &field_table[i]);
     }
 
-    /* 序列化 JSON 为格式化的字符串 */
+    // 序列化 JSON 为格式化的字符串
     char *json_str = cJSON_Print(root);
     cJSON_Delete(root);
 
@@ -337,7 +337,7 @@ int cjson_save_config(const char *path)
         return -2;
     }
 
-    /* 原子写入：先写临时文件，再 rename */
+    // 原子写入：先写临时文件，再 rename
     char tmp_path[PATH_MAX];
     snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", config_path);
 
@@ -360,7 +360,7 @@ int cjson_save_config(const char *path)
     fclose(fp);
     free(json_str);
 
-    /* 原子替换目标文件 */
+    // 原子替换目标文件
     if (rename(tmp_path, config_path) != 0) {
         LOG_ERROR("param_cjson: rename 失败: %s -> %s\n", tmp_path, config_path);
         unlink(tmp_path);
@@ -371,9 +371,9 @@ int cjson_save_config(const char *path)
     return 0;
 }
 
-/* ============================================================================
- * 对外接口：使用 cJSON 读取单个参数并赋值到 FlashInfo
- * ============================================================================ */
+// ============================================================================
+// 对外接口：使用 cJSON 读取单个参数并赋值到 FlashInfo
+// ============================================================================
 
 /**
  * @brief 使用 cJSON 从 JSON 文件读取单个参数并赋值到 FlashInfo
@@ -388,14 +388,14 @@ int cjson_read_param(const char *file, const char *param_name)
         return -1;
     }
 
-    /* 查找参数在映射表中的位置 */
+    // 查找参数在映射表中的位置
     const CjsonFieldEntry *entry = find_field_entry(param_name);
     if (!entry) {
         LOG_WARN("param_cjson: 参数名 '%s' 不存在于映射表中\n", param_name);
         return -1;
     }
 
-    /* 读取并解析 JSON 文件 */
+    // 读取并解析 JSON 文件
     char *json_str = NULL;
     long readn = read_file_to_string(file, &json_str);
     if (readn < 0 || !json_str) {
@@ -410,7 +410,7 @@ int cjson_read_param(const char *file, const char *param_name)
         return -2;
     }
 
-    /* 查找并读取指定参数 */
+    // 查找并读取指定参数
     cJSON *item = cJSON_GetObjectItem(root, param_name);
     if (!item) {
         LOG_WARN("param_cjson: 在 JSON 中未找到参数 '%s'\n", param_name);
@@ -418,7 +418,7 @@ int cjson_read_param(const char *file, const char *param_name)
         return -2;
     }
 
-    /* 写入 FlashInfo */
+    // 写入 FlashInfo
     set_field_from_cjson(entry, item);
 
     LOG_INFO("param_cjson: 已读取 %s 并赋值到 FlashInfo\n", param_name);
@@ -427,9 +427,9 @@ int cjson_read_param(const char *file, const char *param_name)
     return 0;
 }
 
-/* ============================================================================
- * 对外接口：使用 cJSON 修改 JSON 文件中的单个参数值
- * ============================================================================ */
+// ============================================================================
+// 对外接口：使用 cJSON 修改 JSON 文件中的单个参数值
+// ============================================================================
 
 /**
  * @brief 使用 cJSON 修改 JSON 文件中的单个参数值（同时更新 FlashInfo）
@@ -445,14 +445,14 @@ int cjson_write_param(const char *file, const char *param_name, double value)
         return -1;
     }
 
-    /* 查找参数在映射表中的位置 */
+    // 查找参数在映射表中的位置
     const CjsonFieldEntry *entry = find_field_entry(param_name);
     if (!entry) {
         LOG_WARN("param_cjson: 参数名 '%s' 不存在于映射表中\n", param_name);
         return -1;
     }
 
-    /* 读取并解析 JSON 文件 */
+    // 读取并解析 JSON 文件
     char *json_str = NULL;
     long readn = read_file_to_string(file, &json_str);
     if (readn < 0 || !json_str) {
@@ -467,10 +467,10 @@ int cjson_write_param(const char *file, const char *param_name, double value)
         return -2;
     }
 
-    /* 查找或创建该参数项 */
+    // 查找或创建该参数项
     cJSON *item = cJSON_GetObjectItem(root, param_name);
     if (item) {
-        /* 替换已有项：先删除旧值，再添加新值 */
+        // 替换已有项：先删除旧值，再添加新值
         cJSON *new_item = NULL;
 
         switch (entry->type) {
@@ -484,7 +484,7 @@ int cjson_write_param(const char *file, const char *param_name, double value)
             break;
 
         case CJ_TYPE_CHAR_ARRAY: {
-            /* 数组类型：将 int value 解析为 [byte0,byte1,byte2,byte3] */
+            // 数组类型：将 int value 解析为 [byte0,byte1,byte2,byte3]
             unsigned int ip_val = (unsigned int)value;
             cJSON *arr = cJSON_CreateArray();
             if (arr) {
@@ -506,7 +506,7 @@ int cjson_write_param(const char *file, const char *param_name, double value)
             cJSON_ReplaceItemInObject(root, param_name, new_item);
         }
     } else {
-        /* 键不存在时添加 */
+        // 键不存在时添加
         switch (entry->type) {
         case CJ_TYPE_INT:
         case CJ_TYPE_SHORT:
@@ -536,13 +536,13 @@ int cjson_write_param(const char *file, const char *param_name, double value)
         }
     }
 
-    /* 同时更新 FlashInfo 中的值 */
+    // 同时更新 FlashInfo 中的值
     cJSON *updated_item = cJSON_GetObjectItem(root, param_name);
     if (updated_item) {
         set_field_from_cjson(entry, updated_item);
     }
 
-    /* 序列化并写入文件 */
+    // 序列化并写入文件
     char *new_json_str = cJSON_Print(root);
     cJSON_Delete(root);
 
@@ -551,7 +551,7 @@ int cjson_write_param(const char *file, const char *param_name, double value)
         return -3;
     }
 
-    /* 原子写入 */
+    // 原子写入
     char tmp_path[PATH_MAX];
     snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", file);
 

@@ -2608,7 +2608,7 @@ static void CompleteJackTask(unsigned char confirmed_hasrack)
 	motor_run.run_begin = order_stop;
 	if (task_source == SHUTTLE_TASK_SOURCE_PES && px > 0 && py > 0 && pz > 0)
 	{
-		/* PES 取/放货完成后由 PES 自行写库，车端只顺手更新本地 CSV 缓存。 */
+		// PES 取/放货完成后由 PES 自行写库，车端只顺手更新本地 CSV 缓存。
 		PositionDataRecordPesAction(px, py, pz, confirmed_hasrack == 1 ? 1 : 0);
 	}
 }
@@ -2969,10 +2969,8 @@ static unsigned char check_start_id()
 
 
 
-/*
- * 后避障命令失败时停止当前纵向任务并置雷达通信错误，避免无限重试或绕过避障。
- * 本函数只处理本次任务的安全停止，错误位由网页复位流程统一清除（对齐 shuttle-本地任务）。
- */
+// 后避障命令失败时停止当前纵向任务并置雷达通信错误，避免无限重试或绕过避障。
+// 本函数只处理本次任务的安全停止，错误位由网页复位流程统一清除（对齐 shuttle-本地任务）。
 static void StopZTaskForRadarFailure(const char* reason)
 {
 	(void)reason;
@@ -3038,38 +3036,37 @@ void Run_AllMotor(void)
 				// Run.run_dir_order = 1;                 
 				
 	#endif         	
-				/* 当前测试车仅安装后向(ov_v_1=14967)与右向(ov_v=14966)双相机，前向无避障相机；
-				 * 后续切回四相机现场车时恢复前避障区域切换：
-				if(FlashInfo.ZCollision_mode == 1)
-				{
-					camera_index = Get_Zone_Index(UDP_PORT_FRONT);
-					LOG_DEBUG("避障索引: %d\n", camera_index);
-					if((FlashInfo.flex_s_omore == 0 && RamData.hasrack!=1) ||
-					   (FlashInfo.flex_s_omore == 1 && (g_IO.Back_thing != postion_touch_on && g_IO.Front_thing != postion_touch_on)))
-					{
-						if(camera_index != 1)
-						{
-							Pause_Udp_Request();
-							usleep(100000);
-							Switch_To_Zone1(UDP_PORT_FRONT);
-							usleep(100000);
-							Resume_Udp_Request();
-							break;
-						}
-					}else
-					{
-						if(camera_index != 2)
-						{
-							Pause_Udp_Request();
-							usleep(100000);
-							Switch_To_Zone2(UDP_PORT_FRONT);
-							usleep(100000);
-							Resume_Udp_Request();
-							break;
-						}
-					}
-				}
-				*/
+				// 当前测试车仅安装后向(ov_v_1=14967)与右向(ov_v=14966)双相机，前向无避障相机；
+				// 			 * 后续切回四相机现场车时恢复前避障区域切换：
+				// 			if(FlashInfo.ZCollision_mode == 1)
+				// 			{
+				// 				camera_index = Get_Zone_Index(UDP_PORT_FRONT);
+				// 				LOG_DEBUG("避障索引: %d\n", camera_index);
+				// 				if((FlashInfo.flex_s_omore == 0 && RamData.hasrack!=1) ||
+				// 				   (FlashInfo.flex_s_omore == 1 && (g_IO.Back_thing != postion_touch_on && g_IO.Front_thing != postion_touch_on)))
+				// 				{
+				// 					if(camera_index != 1)
+				// 					{
+				// 						Pause_Udp_Request();
+				// 						usleep(100000);
+				// 						Switch_To_Zone1(UDP_PORT_FRONT);
+				// 						usleep(100000);
+				// 						Resume_Udp_Request();
+				// 						break;
+				// 					}
+				// 				}else
+				// 				{
+				// 					if(camera_index != 2)
+				// 					{
+				// 						Pause_Udp_Request();
+				// 						usleep(100000);
+				// 						Switch_To_Zone2(UDP_PORT_FRONT);
+				// 						usleep(100000);
+				// 						Resume_Udp_Request();
+				// 						break;
+				// 					}
+				// 				}
+				// 			}
 			}else{ 					//雷达方向-后
 				
 	#if CHANGE_FRONT_BACK_DIR  

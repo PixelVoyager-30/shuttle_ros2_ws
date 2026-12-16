@@ -9,7 +9,7 @@
 #define Run_H_R		4
 
 //---------------------------托盘穿梭车------------------------//
-#pragma pack (1) /*指定按2字节对齐*/
+#pragma pack (1) // 指定按2字节对齐
 typedef struct{
 	unsigned short 	firstFrame;						//数据头
 	unsigned short 	length;							//数据长度
@@ -58,7 +58,7 @@ typedef struct{
 
 
 
-#pragma pack () /*取消指定对齐，恢复缺省对齐*/
+#pragma pack () // 取消指定对齐，恢复缺省对齐
 
 
 

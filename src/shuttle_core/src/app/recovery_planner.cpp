@@ -107,13 +107,11 @@ static bool IsBetterCost(long long distance, int segments,
            (distance == old_distance && segments < old_segments);
 }
 
-/**
- * @brief 将错误信息写入字符缓冲区，供 C 调用方读取。
- * @param text    输出字符串缓冲区
- * @param size    缓冲区大小（含 '\0'）
- * @param message 错误信息文本
- * @note  若缓冲区为空或 size 为 0，则直接返回，不执行任何操作。
- */
+// @brief 将错误信息写入字符缓冲区，供 C 调用方读取。
+// @param text    输出字符串缓冲区
+// @param size    缓冲区大小（含 '\0'）
+// @param message 错误信息文本
+// @note  若缓冲区为空或 size 为 0，则直接返回，不执行任何操作。
 static void SetError(char* text, size_t size, const std::string& message)
 {
     if (!text || size == 0)
@@ -121,12 +119,10 @@ static void SetError(char* text, size_t size, const std::string& message)
     std::snprintf(text, size, "%s", message.c_str());
 }
 
-/**
- * @brief 将一行 CSV 文本按逗号分割成字段列表。
- * @param line 一行 CSV 原始文本
- * @return     分割后的字符串数组
- * @note  若行尾以逗号结束，则额外补一个空字符串字段，以正确处理末尾空列。
- */
+// @brief 将一行 CSV 文本按逗号分割成字段列表。
+// @param line 一行 CSV 原始文本
+// @return     分割后的字符串数组
+// @note  若行尾以逗号结束，则额外补一个空字符串字段，以正确处理末尾空列。
 static std::vector<std::string> SplitCsv(const std::string& line)
 {
     std::vector<std::string> fields;
@@ -140,12 +136,10 @@ static std::vector<std::string> SplitCsv(const std::string& line)
     return fields;
 }
 
-/**
- * @brief 将字符串安全解析为 int，支持十进制/十六进制前缀，带范围检查。
- * @param text   输入字符串
- * @param output 输出 int 值指针
- * @return       解析成功返回 true；空串、溢出或非数字返回 false
- */
+// @brief 将字符串安全解析为 int，支持十进制/十六进制前缀，带范围检查。
+// @param text   输入字符串
+// @param output 输出 int 值指针
+// @return       解析成功返回 true；空串、溢出或非数字返回 false
 static bool ParseInt(const std::string& text, int* output)
 {
     char* end = NULL;
@@ -162,12 +156,10 @@ static bool ParseInt(const std::string& text, int* output)
     return true;
 }
 
-/**
- * @brief 解析 "x/y/z" 格式的点位编码字符串。
- * @param code  编码文本（如 "12/34/5"）
- * @param x/y/z 分别输出三个坐标分量
- * @return      成功解析出三个整数返回 true；格式不符或有多余字符返回 false
- */
+// @brief 解析 "x/y/z" 格式的点位编码字符串。
+// @param code  编码文本（如 "12/34/5"）
+// @param x/y/z 分别输出三个坐标分量
+// @return      成功解析出三个整数返回 true；格式不符或有多余字符返回 false
 static bool ParseCode(const std::string& code, int* x, int* y, int* z)
 {
     char tail;
@@ -175,11 +167,9 @@ static bool ParseCode(const std::string& code, int* x, int* y, int* z)
            std::sscanf(code.c_str(), "%d/%d/%d%c", x, y, z, &tail) == 3;
 }
 
-/**
- * @brief 将三维坐标 (x, y, z) 压缩为 64 位唯一整数键，用于哈希查表。
- * @note  编码方式：z 占高 32 位，x 占中间 16 位，y 占低 16 位。
- *        各分量取值范围 0~255，不会发生冲突。
- */
+// @brief 将三维坐标 (x, y, z) 压缩为 64 位唯一整数键，用于哈希查表。
+// @note  编码方式：z 占高 32 位，x 占中间 16 位，y 占低 16 位。
+//        各分量取值范围 0~255，不会发生冲突。
 static unsigned long long PointKey(int x, int y, int z)
 {
     return (static_cast<unsigned long long>(static_cast<unsigned int>(z)) << 32) |
@@ -187,10 +177,8 @@ static unsigned long long PointKey(int x, int y, int z)
            static_cast<unsigned int>(y);
 }
 
-/**
- * @brief 对两个点位做字典序比较，优先比较 x，其次 y，最后 z。
- *        用于在 RSSI 和距离都相同时按坐标稳定排序。
- */
+// @brief 对两个点位做字典序比较，优先比较 x，其次 y，最后 z。
+//        用于在 RSSI 和距离都相同时按坐标稳定排序。
 static bool CoordinateLess(const PointNode& left, const PointNode& right)
 {
     if (left.x != right.x)
@@ -216,10 +204,8 @@ static int DirectionBetween(const PointNode& start, const PointNode& end)
     return DIRECTION_NONE;
 }
 
-/**
- * @brief 计算两个点位之间的曼哈顿物理距离（基于 distance_x / distance_y）。
- * @return 曼哈顿距离值；若两点坐标相同或距离溢出，则返回 -1 表示非法。
- */
+// @brief 计算两个点位之间的曼哈顿物理距离（基于 distance_x / distance_y）。
+// @return 曼哈顿距离值；若两点坐标相同或距离溢出，则返回 -1 表示非法。
 static int PhysicalDistance(const PointNode& left, const PointNode& right)
 {
     long long dx = std::llabs(static_cast<long long>(left.distance_x) - right.distance_x);
@@ -230,38 +216,34 @@ static int PhysicalDistance(const PointNode& left, const PointNode& right)
     return static_cast<int>(distance);
 }
 
-/**
- * @brief A* 启发函数：计算当前点到目标点的曼哈顿距离估计值。
- *        使用曼哈顿距离保证启发函数可采纳（admissible）且一致（consistent）。
- */
+// @brief A* 启发函数：计算当前点到目标点的曼哈顿距离估计值。
+//        使用曼哈顿距离保证启发函数可采纳（admissible）且一致（consistent）。
 static long long Heuristic(const PointNode& point, const PointNode& target)
 {
     return std::llabs(static_cast<long long>(point.distance_x) - target.distance_x) +
            std::llabs(static_cast<long long>(point.distance_y) - target.distance_y);
 }
 
-/**
- * @brief 从 CSV 文件加载点位数据并构建节点列表与坐标索引。
- *
- * CSV 格式要求：
- *   本地任务使用前五列：xyz,distance_x,distance_y,state,junction。
- *   为兼容现有点位文件，也允许存在第六列；该列不参与指定目标的路径规划。
- *
- * 加载策略：
- *   - 严格校验表头与行格式，非法时通过 error 返回描述。
- *   - 仅加载与起点 (start_z) 同层的点位，忽略其他层。
- *   - 若 hasrack 为真且点位 state == 2，标记为 blocked（起点自身除外）。
- *   - 检测重复点位并拒绝加载。
- *
- * @param csv_file     CSV 文件路径
- * @param start_x/y/z  当前起始坐标，用于定位起点的数组下标
- * @param hasrack      是否有货架（触发阻塞逻辑）
- * @param nodes        输出：同层点位列表
- * @param index_by_key 输出：PointKey → 在 nodes 中的下标映射
- * @param start_index  输出：起点在 nodes 中的下标
- * @param error        输出：加载失败时的错误描述
- * @return             加载成功返回 true，失败返回 false
- */
+// @brief 从 CSV 文件加载点位数据并构建节点列表与坐标索引。
+//
+// CSV 格式要求：
+//   本地任务使用前五列：xyz,distance_x,distance_y,state,junction。
+//   为兼容现有点位文件，也允许存在第六列；该列不参与指定目标的路径规划。
+//
+// 加载策略：
+//   - 严格校验表头与行格式，非法时通过 error 返回描述。
+//   - 仅加载与起点 (start_z) 同层的点位，忽略其他层。
+//   - 若 hasrack 为真且点位 state == 2，标记为 blocked（起点自身除外）。
+//   - 检测重复点位并拒绝加载。
+//
+// @param csv_file     CSV 文件路径
+// @param start_x/y/z  当前起始坐标，用于定位起点的数组下标
+// @param hasrack      是否有货架（触发阻塞逻辑）
+// @param nodes        输出：同层点位列表
+// @param index_by_key 输出：PointKey → 在 nodes 中的下标映射
+// @param start_index  输出：起点在 nodes 中的下标
+// @param error        输出：加载失败时的错误描述
+// @return             加载成功返回 true，失败返回 false
 static bool LoadCsv(const char* csv_file,
                     int start_x, int start_y, int start_z, int hasrack,
                     std::vector<PointNode>* nodes,
@@ -366,7 +348,7 @@ static bool LoadCsv(const char* csv_file,
             return false;
         }
         node.rssi = ignored_rssi;
-        /* 载货时绕开所有非空点位（含 state==1 PES 预约态与 state==2 有货态）。 */
+        // 载货时绕开所有非空点位（含 state==1 PES 预约态与 state==2 有货态）。
         node.blocked = hasrack && node.state != 0 &&
                        !(node.x == start_x && node.y == start_y && node.z == start_z);
 
@@ -399,20 +381,18 @@ static bool LoadCsv(const char* csv_file,
     return true;
 }
 
-/**
- * @brief 基于节点列表构建四方向邻接图。
- *
- * 搜索四个方向（上/下/左/右）的相邻节点，满足以下条件才建立边：
- *   1. 邻接点在 nodes 中存在且未被 blocked。
- *   2. y 方向（上下）仅当两端均为转弯板（junction == 1）时允许通行。
- *   3. 移动方向必须与物理距离坐标一致（同一行 distance_y 相同；同一列 distance_x 相同）。
- *
- * @param nodes         同层点位列表
- * @param index_by_key  PointKey → nodes 下标映射
- * @param graph         输出：邻接表（graph[i] 为节点 i 的所有出边）
- * @param error         输出：构建失败时的错误描述
- * @return              构建成功返回 true，失败返回 false
- */
+// @brief 基于节点列表构建四方向邻接图。
+//
+// 搜索四个方向（上/下/左/右）的相邻节点，满足以下条件才建立边：
+//   1. 邻接点在 nodes 中存在且未被 blocked。
+//   2. y 方向（上下）仅当两端均为转弯板（junction == 1）时允许通行。
+//   3. 移动方向必须与物理距离坐标一致（同一行 distance_y 相同；同一列 distance_x 相同）。
+//
+// @param nodes         同层点位列表
+// @param index_by_key  PointKey → nodes 下标映射
+// @param graph         输出：邻接表（graph[i] 为节点 i 的所有出边）
+// @param error         输出：构建失败时的错误描述
+// @return              构建成功返回 true，失败返回 false
 static bool BuildGraph(const std::vector<PointNode>& nodes,
                        const std::unordered_map<unsigned long long, int>& index_by_key,
                        std::vector<std::vector<Edge> >* graph,
@@ -468,16 +448,14 @@ static bool BuildGraph(const std::vector<PointNode>& nodes,
     return true;
 }
 
-/**
- * @brief 使用优先队列优化的 Dijkstra 算法，计算从起点到所有节点的最短距离。
- *
- * 用于 ChooseTarget 阶段：计算到各点的最短距离，并在距离相同时统计最少直线段数。
- *
- * @param graph    邻接表
- * @param start    起点下标
- * @param distance 输出：起点到各节点的最短距离，不可达节点值为 kInfinity
- * @param segments 输出：对应最短距离下的最少直线段数
- */
+// @brief 使用优先队列优化的 Dijkstra 算法，计算从起点到所有节点的最短距离。
+//
+// 用于 ChooseTarget 阶段：计算到各点的最短距离，并在距离相同时统计最少直线段数。
+//
+// @param graph    邻接表
+// @param start    起点下标
+// @param distance 输出：起点到各节点的最短距离，不可达节点值为 kInfinity
+// @param segments 输出：对应最短距离下的最少直线段数
 static void Dijkstra(const std::vector<std::vector<Edge> >& graph, int start,
                      std::vector<long long>* distance,
                      std::vector<int>* segments)
@@ -535,22 +513,20 @@ static void Dijkstra(const std::vector<std::vector<Edge> >& graph, int start,
     }
 }
 
-/**
- * @brief 在可达节点中选择最佳网络自恢复目标点。
- *
- * 选择优先级（从高到低）：
- *   1. RSSI 最大（越接近 0 信号越强）。
- *   2. RSSI 相同时，选择距离最短的点。
- *   3. RSSI 和距离均相同时，选择直线段数量更少的点。
- *   4. 以上均相同时，按坐标字典序稳定排序。
- *
- * 排除条件：起点自身、被 blocked 的点、无 RSSI 数据、不可达的点。
- *
- * @param nodes        点位列表
- * @param distance     从起点到各点的最短距离
- * @param start_index  起点下标（不参与目标选择）
- * @return             最优目标点下标；无合适目标返回 -1
- */
+// @brief 在可达节点中选择最佳网络自恢复目标点。
+//
+// 选择优先级（从高到低）：
+//   1. RSSI 最大（越接近 0 信号越强）。
+//   2. RSSI 相同时，选择距离最短的点。
+//   3. RSSI 和距离均相同时，选择直线段数量更少的点。
+//   4. 以上均相同时，按坐标字典序稳定排序。
+//
+// 排除条件：起点自身、被 blocked 的点、无 RSSI 数据、不可达的点。
+//
+// @param nodes        点位列表
+// @param distance     从起点到各点的最短距离
+// @param start_index  起点下标（不参与目标选择）
+// @return             最优目标点下标；无合适目标返回 -1
 static int ChooseTarget(const std::vector<PointNode>& nodes,
                         const std::vector<long long>& distance,
                         const std::vector<int>& segments,
@@ -580,19 +556,17 @@ static int ChooseTarget(const std::vector<PointNode>& nodes,
     return best;
 }
 
-/**
- * @brief A* 寻路算法，在已确定起点和目标点后计算具体的最短路径。
- *
- * 使用曼哈顿距离作为启发函数，保证最优解。
- * 返回的路径从起点开始、以目标点结束（含两端点）。
- *
- * @param nodes       点位列表（用于启发函数）
- * @param graph       邻接表
- * @param start       起点下标
- * @param target      目标点下标
- * @param output_path 输出：路径上各节点的下标序列
- * @return            找到路径返回 true；不可达返回 false
- */
+// @brief A* 寻路算法，在已确定起点和目标点后计算具体的最短路径。
+//
+// 使用曼哈顿距离作为启发函数，保证最优解。
+// 返回的路径从起点开始、以目标点结束（含两端点）。
+//
+// @param nodes       点位列表（用于启发函数）
+// @param graph       邻接表
+// @param start       起点下标
+// @param target      目标点下标
+// @param output_path 输出：路径上各节点的下标序列
+// @return            找到路径返回 true；不可达返回 false
 static bool AStar(const std::vector<PointNode>& nodes,
                   const std::vector<std::vector<Edge> >& graph,
                   int start, int target,
@@ -871,10 +845,8 @@ extern "C" int RecoveryPlanner_Plan(const char* csv_file,
     }
 }
 
-/*
- * 规划到调用方指定的同层目标点，不参与RSSI目标筛选。
- * 先确认目标存在且可通行，再计算并压缩为车辆可执行的直线段。
- */
+// 规划到调用方指定的同层目标点，不参与RSSI目标筛选。
+// 先确认目标存在且可通行，再计算并压缩为车辆可执行的直线段。
 extern "C" int RecoveryPlanner_PlanToTarget(
     const char* csv_file,
     int start_x, int start_y, int start_z,

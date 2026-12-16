@@ -23,7 +23,7 @@
 #include "../../app/task.h"
 #include "../../common/log.h"
 
-/* ==================== 配置宏定义 ==================== */
+// ==================== 配置宏定义 ====================
 
 static int Send_Status_To_App(void);
 
@@ -39,7 +39,7 @@ static int Send_Status_To_App(void);
 #define STATUS_REPORT_INTERVAL_US 50000  // 状态上报间隔(微秒) - 50ms
 #define CLIENT_THREAD_SLEEP_US 10000   // 客户端线程休眠时间(微秒) - 10ms
 
-/* ==================== 模块内部状态 ==================== */
+// ==================== 模块内部状态 ====================
 
 // TCP服务端文件描述符
 static int g_web_control_fd = -1;
@@ -139,7 +139,7 @@ static int Find_Magic_Number(const unsigned char *buffer, int offset, int buffer
 	return -1;
 }
 
-/* ==================== TCP通信模块 ==================== */
+// ==================== TCP通信模块 ====================
 
 /**
  * @brief 设置TCP套接字选项
@@ -384,7 +384,7 @@ static void *Web_Control_Server_Thread(void *arg) {
 	return NULL;
 }
 
-/* ==================== 状态上报模块 ==================== */
+// ==================== 状态上报模块 ====================
 
 
 
@@ -465,7 +465,7 @@ static void *Web_Status_Thread(void *arg) {
 	return NULL;
 }
 
-/* ==================== 线程控制 ==================== */
+// ==================== 线程控制 ====================
 
 /**
  * @brief 创建Web控制服务端线程
@@ -559,7 +559,7 @@ static int Stop_Web_Status_Thread(void) {
 	return 0;
 }
 
-/* ==================== 对外接口函数 ==================== */
+// ==================== 对外接口函数 ====================
 
 /**
  * @brief 初始化Web控制服务

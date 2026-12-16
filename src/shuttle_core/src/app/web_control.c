@@ -63,7 +63,7 @@ void clear_errflag(void) //清错误字及各标志位
     RamData.encode_adjust_flag = 0;
     RamData.encode_adjust_flagH = 0;
     RamData.zhuanwanban = 0;
-    /* 复位清错不强行清零 hasrack，避免载货异常复位后丢失真实载货状态（PES 下发新任务会覆盖 hasrack）。 */
+    // 复位清错不强行清零 hasrack，避免载货异常复位后丢失真实载货状态（PES 下发新任务会覆盖 hasrack）。
     RamData.jack_pick_put = 0;
     RamData.taskResult = 0;
     RamData.pes_taskResult = 0;
@@ -198,7 +198,7 @@ static void process_mode_action(void)
                     }
                 }
 
-                /**********************************告警**********************************/
+                // 告警
                 if(RamData.err_total == 1) //有告警 红灯亮
                 {
                     alarmflag = 1; //系统进入过告警
@@ -853,19 +853,18 @@ unsigned char stop_state;
 void err_urgency_check(void)  //手动状态下检查电源
 {
 
-    /* 当前测试车与 shuttle-本地任务 对齐，暂不启用 IO 外部急停电平检测（盛央现场车接常闭急停时恢复）：
-    if(g_IO.EmergStop == 0) //外部急停按下
-    {
-        stop_state = 1;
-        // g_web_data.activate=0; //激活失效
-        activate_flag = 0;     //控制激活图标变红
-    }
-    else if((g_IO.EmergStop == 1) && (stop_state == 1)) //外部正常  
-    {
-        stop_state = 0;
-        // clear_action();
-    }
-    */
+    // 当前测试车与 shuttle-本地任务 对齐，暂不启用 IO 外部急停电平检测（盛央现场车接常闭急停时恢复）：
+    //    if(g_IO.EmergStop == 0) //外部急停按下
+    //    {
+    //        stop_state = 1;
+    //        // g_web_data.activate=0; //激活失效
+    //        activate_flag = 0;     //控制激活图标变红
+    //    }
+    //    else if((g_IO.EmergStop == 1) && (stop_state == 1)) //外部正常
+    //    {
+    //        stop_state = 0;
+    //        // clear_action();
+    //    }
 
 
     if(g_web_data.stop == 1 ) //网页急停

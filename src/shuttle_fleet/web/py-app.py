@@ -238,7 +238,7 @@ def load_heatmap_options():
     }
 
 
-# 从同一个文件快照取得内容和版本；不连接数据库或设备。
+# 从同一次打开的文件句柄读取内容和修改时间版本；不连接数据库或设备。
 def load_position_heatmap(layer=None):
     points = []
     try:

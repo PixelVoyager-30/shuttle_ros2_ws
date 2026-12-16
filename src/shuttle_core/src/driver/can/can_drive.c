@@ -19,21 +19,21 @@
 
 
 
-/* 将CAN0波特率设置为500000 bps */
+// 将CAN0波特率设置为500000 bps
 #define ip_cmd_set_params_can0  "sudo ip link set can0 type can bitrate 500000 triple-sampling on"
-/* 打开CAN0 */
+// 打开CAN0
 #define ip_cmd_open_can0            "sudo ifconfig can0 up"
-/* 关闭CAN0 */
+// 关闭CAN0
 #define ip_cmd_Can_Close0           "sudo ifconfig can0 down"
 
-/* 将CAN1波特率设置为500000 bps */
+// 将CAN1波特率设置为500000 bps
 #define ip_cmd_set_params_can1  "sudo ip link set can1 type can bitrate 500000 triple-sampling on"
-/* 打开CAN0 */
+// 打开CAN0
 #define ip_cmd_open_can1            "sudo ifconfig can1 up"
-/* 关闭CAN0 */
+// 关闭CAN0
 #define ip_cmd_Can_Close1           "sudo ifconfig can1 down"
 
-/* CAN超时时间（秒） */
+// CAN超时时间（秒）
 #define CAN_TIMEOUT_SEC 30
 
 can_data_t CANS;

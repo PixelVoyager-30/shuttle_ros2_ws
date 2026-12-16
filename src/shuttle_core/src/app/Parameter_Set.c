@@ -1541,22 +1541,21 @@ void Process_FlashInfo_Changes(void)
             else if(param_change_type == 48) //server/client切换
             {
                LOG_INFO("[task] 已切换 TCP_UDP_type=%d（当前纯本地模式暂不启停 PES/WCS 网络线程）\n", FlashInfo.TCP_UDP_type);
-                /* 当前纯本地模式暂不连接上位机 PES / WCS，后续兼容 PES 时恢复：
-                if(FlashInfo.TCP_UDP_type == 0)
-                {
-                    Tcp_Client_Close();
-                    Tcp_Server_Stop();
-                    sleep(1);
-                    Tcp_Server_Init();
-                       
-                }else if(FlashInfo.TCP_UDP_type == 2)
-                {  
-                    Tcp_Client_Close();
-                    Tcp_Server_Stop();
-                    sleep(1);
-                    Tcp_Client_Init();                                                      
-                }
-                */
+                // 当前纯本地模式暂不连接上位机 PES / WCS，后续兼容 PES 时恢复：
+                //                if(FlashInfo.TCP_UDP_type == 0)
+                //                {
+                //                    Tcp_Client_Close();
+                //                    Tcp_Server_Stop();
+                //                    sleep(1);
+                //                    Tcp_Server_Init();
+                //
+                //                }else if(FlashInfo.TCP_UDP_type == 2)
+                //                {
+                //                    Tcp_Client_Close();
+                //                    Tcp_Server_Stop();
+                //                    sleep(1);
+                //                    Tcp_Client_Init();
+                //                }
             }         
             // 再次推送，确保清除标志位后的状态也同步过去
             Set_Web_Show_Data(app_show_data, SHOW_DATA_SIZE);

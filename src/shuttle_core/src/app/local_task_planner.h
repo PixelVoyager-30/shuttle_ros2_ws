@@ -2,7 +2,7 @@
  * @file local_task_planner.h
  * @brief 本地任务规划与执行模块的公共接口
  *
- * 定义本地四阶段任务的业务阶段、异常原因与最近一次异常快照查询接口（已关闭网页异常恢复）。
+ * 定义本地四阶段任务的业务阶段、异常原因与最近一次异常信息查询接口（已关闭网页异常恢复）。
  */
 
 #ifndef LOCAL_TASK_PLANNER_H
@@ -14,11 +14,9 @@ extern "C" {
 
 #define LOCAL_TASK_PUBLIC_ID_MAX 64
 
-/*
- * 任务异常状态枚举（网页异常恢复已移除，保留终态诊断状态用于快照查询）：
- * 0空闲、1等待工作人员(历史保留)、2校验中(历史保留)、3车辆未就绪(历史保留)、
- * 4失败/校验失败、5恢复中(历史保留)。
- */
+// 任务异常状态枚举（网页异常恢复已移除，保留失败状态供日志和调试查询）：
+// 0空闲、1等待工作人员(历史保留)、2校验中(历史保留)、3车辆未就绪(历史保留)、
+// 4失败/校验失败、5恢复中(历史保留)。
 typedef enum
 {
     LOCAL_TASK_RECOVERY_IDLE = 0,
@@ -88,19 +86,19 @@ typedef struct
     char task_id[LOCAL_TASK_PUBLIC_ID_MAX];
 } LocalTaskExceptionSnapshot;
 
-/* 等待扫码或进程内非转弯板交接定位有效、停车、自动及网页激活且无故障；停止时返回0。 */
+// 等待扫码或进程内非转弯板交接定位有效、停车、自动及网页激活且无故障；停止时返回0。
 int LocalTaskPlanner_WaitUntilReady(void);
 
 int LocalTaskPlanner_RunTaskOnce(const char* task_file, const char* map_file,
                                  const char* parent_task_id);
 
-/* 请求停止等待和后续下发；不发送急停，也不主动取消已经下发的动作。 */
+// 请求停止等待和后续下发；不发送急停，也不主动取消已经下发的动作。
 void LocalTaskPlanner_RequestStop(void);
 
-/* 获取当前任务异常状态。 */
+// 获取当前任务异常状态。
 LocalTaskRecoveryState LocalTaskPlanner_GetRecoveryStatus(void);
 
-/* 在同一把锁内读取最近一次任务异常快照（供运行日志或诊断读取）。 */
+// 在同一把锁内读取最近一次任务异常信息（供运行日志或调试查询）。
 void LocalTaskPlanner_GetExceptionSnapshot(LocalTaskExceptionSnapshot* snapshot);
 
 #ifdef __cplusplus

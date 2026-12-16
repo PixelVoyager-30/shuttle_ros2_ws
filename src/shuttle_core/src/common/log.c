@@ -10,21 +10,21 @@
 #include <errno.h>
 #include <glob.h>
 
-/* ============================================================
- * 内部数据结构
- * ============================================================ */
+// ============================================================
+// 内部数据结构
+// ============================================================
 
-/* 日志系统全局状态 */
+// 日志系统全局状态
 static struct {
-    log_level_t     level;          /* 当前日志级别 */
-    FILE           *fp;             /* 日志文件句柄，NULL 表示未打开 */
-    char           *file_path;      /* 日志文件路径 */
-    int             max_size_mb;    /* 单文件最大大小（MB） */
-    int             max_files;      /* 最多保留历史文件数（按大小轮转） */
-    int             max_days;       /* 按天轮转保留天数，0 表示不启用 */
-    int             rotation_day;   /* 上次轮转的日期 YYYYMMDD，0 表示首次 */
-    pthread_mutex_t mutex;          /* 线程安全锁 */
-    int             initialized;    /* 是否已初始化 */
+    log_level_t     level;          // 当前日志级别
+    FILE           *fp;             // 日志文件句柄，NULL 表示未打开
+    char           *file_path;      // 日志文件路径
+    int             max_size_mb;    // 单文件最大大小（MB）
+    int             max_files;      // 最多保留历史文件数（按大小轮转）
+    int             max_days;       // 按天轮转保留天数，0 表示不启用
+    int             rotation_day;   // 上次轮转的日期 YYYYMMDD，0 表示首次
+    pthread_mutex_t mutex;          // 线程安全锁
+    int             initialized;    // 是否已初始化
 } g_log = {
     .level         = LOG_LEVEL_INFO,
     .fp            = NULL,
@@ -36,7 +36,7 @@ static struct {
     .initialized   = 0,
 };
 
-/* 日志级别对应的字符串标签 */
+// 日志级别对应的字符串标签
 static const char *level_str[] = {
     "DEBUG",
     "INFO ",
@@ -45,9 +45,9 @@ static const char *level_str[] = {
     "FATAL",
 };
 
-/* ============================================================
- * 内部辅助函数
- * ============================================================ */
+// ============================================================
+// 内部辅助函数
+// ============================================================
 
 /**
  * @brief 获取当前时间戳字符串
@@ -88,10 +88,10 @@ static void clean_old_daily_logs(const char *file_path,
     snprintf(pattern, sizeof(pattern), "%s.*", file_path);
 
     if (glob(pattern, 0, NULL, &glob_buf) != 0) {
-        return;  /* 无匹配文件 */
+        return;  // 无匹配文件
     }
 
-    /* 计算截止日期 */
+    // 计算截止日期
     memcpy(&cutoff, today, sizeof(cutoff));
     cutoff.tm_mday -= max_days;
     cutoff.tm_hour = 0;
@@ -107,9 +107,9 @@ static void clean_old_daily_logs(const char *file_path,
         struct tm file_date;
 
         if (!dot) continue;
-        date_str = dot + 1;  /* 跳过最后一个 '.' */
+        date_str = dot + 1;  // 跳过最后一个 '.'
 
-        /* 必须是 YYYY-MM-DD 格式: 10 个字符, 第5和第8位是 '-' */
+        // 必须是 YYYY-MM-DD 格式: 10 个字符, 第5和第8位是 '-'
         if (strlen(date_str) != 10) continue;
         if (date_str[4] != '-' || date_str[7] != '-') continue;
 
@@ -151,15 +151,15 @@ static void check_date_rotate(void)
               + tm_info.tm_mday;
 
     if (today_ymd == g_log.rotation_day) {
-        return;  /* 同一天，无需轮转 */
+        return;  // 同一天，无需轮转
     }
 
-    /* 日期变了，关闭当前文件 */
+    // 日期变了，关闭当前文件
     fflush(g_log.fp);
     fclose(g_log.fp);
     g_log.fp = NULL;
 
-    /* 重命名旧文件: linux_shuttle.log -> linux_shuttle.log.2026-07-19 */
+    // 重命名旧文件: linux_shuttle.log -> linux_shuttle.log.2026-07-19
     if (g_log.rotation_day > 0) {
         snprintf(rotated_path, sizeof(rotated_path), "%s.%04d-%02d-%02d",
                  g_log.file_path,
@@ -172,10 +172,10 @@ static void check_date_rotate(void)
         }
     }
 
-    /* 清理超过保留天数的旧日志 */
+    // 清理超过保留天数的旧日志
     clean_old_daily_logs(g_log.file_path, g_log.max_days, &tm_info);
 
-    /* 打开新的当天日志文件 */
+    // 打开新的当天日志文件
     g_log.fp = fopen(g_log.file_path, "a");
     if (!g_log.fp) {
         fprintf(stderr, "[LOG] 日期轮转后无法打开文件 %s: %s\n",
@@ -208,22 +208,22 @@ static void check_and_rotate(void)
         return;
     }
 
-    /* 关闭当前文件 */
+    // 关闭当前文件
     fclose(g_log.fp);
     g_log.fp = NULL;
 
-    /* 轮转旧文件: .log.2 -> .log.3, .log.1 -> .log.2, ... */
+    // 轮转旧文件: .log.2 -> .log.3, .log.1 -> .log.2, ...
     for (i = g_log.max_files - 1; i >= 1; i--) {
         snprintf(old_path, sizeof(old_path), "%s.%d", g_log.file_path, i);
         snprintf(new_path, sizeof(new_path), "%s.%d", g_log.file_path, i + 1);
         rename(old_path, new_path);
     }
 
-    /* 当前文件 -> .log.1 */
+    // 当前文件 -> .log.1
     snprintf(new_path, sizeof(new_path), "%s.1", g_log.file_path);
     rename(g_log.file_path, new_path);
 
-    /* 重新打开新文件 */
+    // 重新打开新文件
     g_log.fp = fopen(g_log.file_path, "a");
     if (!g_log.fp) {
         fprintf(stderr, "[LOG] 日志轮转后无法打开文件 %s: %s\n",
@@ -231,9 +231,9 @@ static void check_and_rotate(void)
     }
 }
 
-/* ============================================================
- * 公开 API 实现
- * ============================================================ */
+// ============================================================
+// 公开 API 实现
+// ============================================================
 
 int log_init(log_level_t level, const char *log_file,
              int max_size_mb, int max_files, int max_days)
@@ -253,7 +253,7 @@ int log_init(log_level_t level, const char *log_file,
     g_log.max_files = max_files;
     g_log.max_days = max_days;
 
-    /* 打开日志文件 */
+    // 打开日志文件
     if (log_file && log_file[0] != '\0') {
         g_log.file_path = strdup(log_file);
         if (!g_log.file_path) {
@@ -262,10 +262,8 @@ int log_init(log_level_t level, const char *log_file,
             return -1;
         }
 
-        /*
-         * 在打开文件前 stat，获取已有文件的最后修改日期，
-         * 用于初始化 rotation_day，避免重启后误删当天日志。
-         */
+        // 在打开文件前 stat，获取已有文件的最后修改日期，
+        // 用于初始化 rotation_day，避免重启后误删当天日志。
         {
             struct stat st;
             if (stat(log_file, &st) == 0) {
@@ -275,7 +273,7 @@ int log_init(log_level_t level, const char *log_file,
                                    + (tm_info.tm_mon + 1) * 100
                                    + tm_info.tm_mday;
             } else {
-                /* 文件不存在，首次运行，设 rotation_day = 0 */
+                // 文件不存在，首次运行，设 rotation_day = 0
                 g_log.rotation_day = 0;
             }
         }
@@ -290,13 +288,13 @@ int log_init(log_level_t level, const char *log_file,
             return -1;
         }
 
-        /* 设置为行缓冲模式，确保每条日志及时写入 */
+        // 设置为行缓冲模式，确保每条日志及时写入
         setvbuf(g_log.fp, NULL, _IOLBF, 0);
     }
 
     g_log.initialized = 1;
 
-    /* 写一条初始化成功日志 */
+    // 写一条初始化成功日志
     LOG_INFO("日志系统初始化成功, 级别=%d, 文件=%s",
              (int)level, log_file ? log_file : "stderr");
 
@@ -311,7 +309,7 @@ void log_close(void)
 
     pthread_mutex_lock(&g_log.mutex);
 
-    /* 写一条关闭日志 */
+    // 写一条关闭日志
     {
         char ts[32];
         get_timestamp(ts, sizeof(ts));
@@ -367,7 +365,7 @@ void log_write(log_level_t level, const char *file, int line,
     int file_failed = 0;
 
     if (!g_log.initialized) {
-        /* 日志系统未初始化时，简单输出到 stderr */
+        // 日志系统未初始化时，简单输出到 stderr
         fprintf(stderr, "[UNINIT] %s:%d %s: ", file, line, func);
         va_start(args, fmt);
         vfprintf(stderr, fmt, args);
@@ -377,24 +375,24 @@ void log_write(log_level_t level, const char *file, int line,
         return;
     }
 
-    /* 级别过滤 */
+    // 级别过滤
     if (level < g_log.level) {
         return;
     }
 
-    /* 级别标签 */
+    // 级别标签
     lvl_label = (level >= LOG_LEVEL_DEBUG && level <= LOG_LEVEL_FATAL)
                 ? level_str[level] : "?????";
 
-    /* 时间戳 */
+    // 时间戳
     get_timestamp(ts, sizeof(ts));
 
     pthread_mutex_lock(&g_log.mutex);
 
-    /* 按天轮转检查（必须在写之前，保证写入当天的文件） */
+    // 按天轮转检查（必须在写之前，保证写入当天的文件）
     check_date_rotate();
 
-    /* 输出到文件 */
+    // 输出到文件
     if (g_log.fp) {
         if (fprintf(g_log.fp, "[%s] [%s] [%s:%d %s] ",
                     ts, lvl_label, file, line, func) < 0) {
@@ -411,7 +409,7 @@ void log_write(log_level_t level, const char *file, int line,
         }
     }
 
-//    /* 输出到 stderr（始终输出，兼容现有 shell 重定向） */
+//    // 输出到 stderr（始终输出，兼容现有 shell 重定向）
 //    fprintf(stderr, "[%s] [%s] [%s:%d %s] ",
 //            ts, lvl_label, file, line, func);
 //    va_start(args, fmt);
@@ -420,7 +418,7 @@ void log_write(log_level_t level, const char *file, int line,
 //    fprintf(stderr, "\n");
 //    fflush(stderr);
 
-    /* 如果文件写入失败，关闭文件句柄，避免后续重复失败 */
+    // 如果文件写入失败，关闭文件句柄，避免后续重复失败
     if (file_failed && g_log.fp) {
         fprintf(stderr, "[%s] [ERROR] [log.c log_write] 日志文件写入失败，关闭文件句柄\n", ts);
         fclose(g_log.fp);
@@ -429,6 +427,6 @@ void log_write(log_level_t level, const char *file, int line,
 
     pthread_mutex_unlock(&g_log.mutex);
 
-    /* 检查是否需要轮转（在锁外执行，减少锁持有时间） */
+    // 检查是否需要轮转（在锁外执行，减少锁持有时间）
     check_and_rotate();
 }

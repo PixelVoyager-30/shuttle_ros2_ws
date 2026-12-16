@@ -60,4 +60,4 @@ int cjson_read_param(const char *file, const char *param_name);
  */
 int cjson_write_param(const char *file, const char *param_name, double value);
 
-#endif /* PARAM_CJSON_H */
+#endif // PARAM_CJSON_H

@@ -22,7 +22,7 @@
 Battery_t battery;
 int battery_serial_fd = -1;
 
-/* 线程句柄与运行标志 */
+// 线程句柄与运行标志
 static pthread_t battery_recv_thread_id = 0;
 static pthread_t battery_send_thread_id = 0;
 static volatile int battery_recv_thread_running = 0;
@@ -32,7 +32,7 @@ static volatile int battery_send_thread_running = 0;
 pthread_mutex_t Battery_mutex;
 static volatile int battery_mutex_initialized = 0;
 
-/* 最后收到有效数据的时间(用于通讯超时判断) */
+// 最后收到有效数据的时间(用于通讯超时判断)
 static time_t last_valid_recv_time = 0;
 
 
@@ -53,28 +53,28 @@ static int configure_serial(int fd)
         return -1;
     }
 
-    /* 波特率 9600 */
+    // 波特率 9600
     cfsetispeed(&options, BAUDRATE);
     cfsetospeed(&options, BAUDRATE);
 
-    /* 数据位8, 无校验, 1停止位 */
+    // 数据位8, 无校验, 1停止位
     options.c_cflag &= ~PARENB;
     options.c_cflag &= ~CSTOPB;
     options.c_cflag &= ~CSIZE;
     options.c_cflag |= CS8;
-    /* 使能接收, 本地连接 */
+    // 使能接收, 本地连接
     options.c_cflag |= (CREAD | CLOCAL);
-    /* 关闭硬件流控 */
+    // 关闭硬件流控
     options.c_cflag &= ~CRTSCTS;
 
-    /* 原始模式: 关闭行处理/回显/信号 */
+    // 原始模式: 关闭行处理/回显/信号
     options.c_lflag &= ~(ICANON | ECHO | ECHOE | ISIG);
-    /* 关闭输出处理 */
+    // 关闭输出处理
     options.c_oflag &= ~(OPOST | ONLCR | OCRNL | ONOCR | ONLRET);
-    /* 关闭软件流控/输入映射 */
+    // 关闭软件流控/输入映射
     options.c_iflag &= ~(IXON | IXOFF | IXANY | ICRNL | INLCR | IGNCR);
 
-    /* 非阻塞读取(配合select使用) */
+    // 非阻塞读取(配合select使用)
     options.c_cc[VMIN] = 0;
     options.c_cc[VTIME] = 0;
 
@@ -142,7 +142,7 @@ static int battery_serial_send(unsigned char *buf, int len)
         perror("battery.c: serial write failed");
         return -1;
     }
-    /* 等待发送缓冲区排空 */
+    // 等待发送缓冲区排空
     tcdrain(battery_serial_fd);
 
     return (int)ret;
@@ -183,9 +183,9 @@ static int battery_serial_receive_byte(unsigned char *data)
     return (int)ret;
 }
 
-/* ============================================================
- * 互斥锁
- * ============================================================ */
+// ============================================================
+// 互斥锁
+// ============================================================
 static int init_battery_mutex(void)
 {
     if (battery_mutex_initialized) {
@@ -214,11 +214,11 @@ static int destroy_battery_mutex(void)
     return 0;
 }
 
-/* ============================================================
- * 电池协议
- * ============================================================ */
+// ============================================================
+// 电池协议
+// ============================================================
 #if BATTYPE == 0    //派力电池
-/********************************派力电池****************************************/
+// 派力电池
 //和校验
 static unsigned char check_of_sum(unsigned char *Buf,unsigned char Len)
 {
@@ -429,7 +429,7 @@ static void PL_bat_info_analyze(void)
     }    
 
 }
-/*********************************************************************************/
+// ----------------------------------------
 #elif BATTYPE == 1  //容能电池
 
 //crc校验
@@ -738,9 +738,9 @@ static void RongN_bat_handle_received_data(void)
 #endif //BATTYPE
 
 
-/* ============================================================
- * 接口函数
- * ============================================================ */
+// ============================================================
+// 接口函数
+// ============================================================
 
 /**
 *********************************
@@ -848,20 +848,20 @@ void battery_handle_received_data(void)
     pthread_mutex_unlock(&Battery_mutex);
 }
 
-/* ============================================================
- * 接收线程
- * ============================================================ */
+// ============================================================
+// 接收线程
+// ============================================================
 static void *Battery_receive_thread(void *arg)
 {
     LOG_INFO("battery.c: Battery receive thread started\n");
 
     while (battery_recv_thread_running)
     {
-        /* 实时读取串口数据并解析 */
+        // 实时读取串口数据并解析
         battery_receive_usart_data();
         battery_handle_received_data();
 
-        /* 极短延时避免空转占用CPU */
+        // 极短延时避免空转占用CPU
         usleep(1000);
     }
 
@@ -869,9 +869,9 @@ static void *Battery_receive_thread(void *arg)
     return NULL;
 }
 
-/* ============================================================
- * 发送线程: 周期发送查询指令并检查通讯超时
- * ============================================================ */
+// ============================================================
+// 发送线程: 周期发送查询指令并检查通讯超时
+// ============================================================
 static void *Battery_send_thread(void *arg)
 {
     LOG_INFO("battery.c: Battery send thread started\n");
@@ -880,10 +880,10 @@ static void *Battery_send_thread(void *arg)
 
     while (battery_send_thread_running)
     {
-        /* 1. 发送电池查询指令 */
+        // 1. 发送电池查询指令
         battery_read_data();
 
-        /* 2. 通讯超时检查 */
+        // 2. 通讯超时检查
         pthread_mutex_lock(&Battery_mutex);
         if (battery.rx_success == 1) {
             last_valid_recv_time = time(NULL);
@@ -920,13 +920,13 @@ int Battery_Init(void)
 
     memset(&battery, 0, sizeof(Battery_t));
 
-    /* 打开串口 /dev/ttyXRUSB0, 9600 */
+    // 打开串口 /dev/ttyXRUSB0, 9600
     if (open_battery_serial() != 0) {
         destroy_battery_mutex();
         return -1;
     }
 
-    /* 创建接收线程 */
+    // 创建接收线程
     battery_recv_thread_running = 1;
     if (pthread_create(&battery_recv_thread_id, NULL, Battery_receive_thread, NULL) != 0) {
         perror("battery.c: Battery_Init - Failed to create receive thread");
@@ -936,7 +936,7 @@ int Battery_Init(void)
         return -1;
     }
 
-    /* 创建发送线程 */
+    // 创建发送线程
     battery_send_thread_running = 1;
     if (pthread_create(&battery_send_thread_id, NULL, Battery_send_thread, NULL) != 0) {
         perror("battery.c: Battery_Init - Failed to create send thread");
@@ -958,14 +958,14 @@ int Battery_Init(void)
  */
 int Battery_Close(void)
 {
-    /* 停止发送线程 */
+    // 停止发送线程
     if (battery_send_thread_running) {
         battery_send_thread_running = 0;
         pthread_join(battery_send_thread_id, NULL);
         battery_send_thread_id = 0;
     }
 
-    /* 停止接收线程 */
+    // 停止接收线程
     if (battery_recv_thread_running) {
         battery_recv_thread_running = 0;
         pthread_join(battery_recv_thread_id, NULL);

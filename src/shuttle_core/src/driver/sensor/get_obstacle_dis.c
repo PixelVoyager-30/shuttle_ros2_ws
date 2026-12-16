@@ -26,7 +26,7 @@
 #include "../../common/typestr.h"
 #include "../../common/log.h"
 
-/* ==================== 配置宏定义 ==================== */
+// ==================== 配置宏定义 ====================
 
 // UDP 服务器地址
 #define UDP_SERVER_IP           "127.0.0.1"
@@ -50,7 +50,7 @@
 #define UDP_REQUEST_INTERVAL_US 10000   // 请求间隔(微秒) - 10ms
 #define UDP_CMD_TIMEOUT_SEC     2       // 命令超时(秒) - 用于切换/查询
 
-/* ==================== 模块内部状态 ==================== */
+// ==================== 模块内部状态 ====================
 
 // 全局距离数据和互斥锁
 static distance_data_t g_data = {0, 0, 0, 0, 0, 0, 0};
@@ -68,7 +68,7 @@ static int g_width_filter_window[FILTER_WINDOW_SIZE] = {0};
 static int g_filter_index = 0;
 static int g_filter_filled = 0;
 
-/* ==================== 滤波器模块 ==================== */
+// ==================== 滤波器模块 ====================
 
 /**
  * @brief 对cx值进行滑动平均滤波
@@ -105,7 +105,7 @@ static int Filter_Width_Value(int raw_width) {
 	return (int)(sum / count);
 }
 
-/* ==================== JSON解析模块 ==================== */
+// ==================== JSON解析模块 ====================
 
 /**
  * @brief 解析JSON中的io_result字段
@@ -236,7 +236,7 @@ static void Parse_Json_Boxes(const char *json_str, distance_data_t *data) {
 	}
 }
 
-/* ==================== UDP通信模块 ==================== */
+// ==================== UDP通信模块 ====================
 
 /**
  * @brief 创建UDP socket并设置超时
@@ -331,7 +331,7 @@ static int Udp_Request_And_Receive(int sock_fd, distance_data_t *data) {
 		return -1;
 	}
 
-	// 根据方向选择端口（当前对齐测试车双相机环境：仅后避障 14967 与右避障 14966）
+	// 1. 按当前行走方向路由到对应避障相机端口（当前测试车仅装后向 14967 与右向 14966）
 	int port;
 	if (avoid_obstacle.dir == TF_front) {
 		// 测试车无前避障相机，直接跳过（四相机环境恢复: port = UDP_PORT_FRONT;）
@@ -353,6 +353,7 @@ static int Udp_Request_And_Receive(int sock_fd, distance_data_t *data) {
 		return 0;
 	}
 
+	// 2. 向对应相机的 ArmEntry 发送 RESULT_UPDATE 并等待 JSON 返回
 	int ret = Udp_Send_And_Recv(sock_fd, port, REQUEST_MSG, buffer, BUFFER_SIZE);
 	if (ret < 0) 
 	{
@@ -371,13 +372,12 @@ static int Udp_Request_And_Receive(int sock_fd, distance_data_t *data) {
 		} else if (port == UDP_PORT_RIGHT) {
 			RamData.right_camera_error = 1;
 		}
-		/* 四相机现场车故障位（后续恢复）：
-		if (port == UDP_PORT_FRONT) {
-			RamData.front_camera_error = 1;
-		} else if (port == UDP_PORT_LEFT) {
-			RamData.left_camera_error = 1;
-		}
-		*/
+		// 四相机现场车故障位（后续恢复）：
+		// 	if (port == UDP_PORT_FRONT) {
+		// 		RamData.front_camera_error = 1;
+		// 	} else if (port == UDP_PORT_LEFT) {
+		// 		RamData.left_camera_error = 1;
+		// 	}
 		pthread_mutex_unlock(&RamData_mutex);
 		if (port == UDP_PORT_BACK) {
 			LOG_ERROR("后避障相机通信超时(port=%d)", port);
@@ -387,6 +387,7 @@ static int Udp_Request_And_Receive(int sock_fd, distance_data_t *data) {
 		return -1;
 	}
 
+	// 3. 通信正常：清除该方向相机超时标志，并解析最近障碍物距离
 	pthread_mutex_lock(&RamData_mutex);
 	if (port == UDP_PORT_BACK) {
 		RamData.back_camera_error = 0;
@@ -399,7 +400,7 @@ static int Udp_Request_And_Receive(int sock_fd, distance_data_t *data) {
 	return 0;
 }
 
-/* ==================== 线程控制模块 ==================== */
+// ==================== 线程控制模块 ====================
 
 static pthread_t g_distance_thread_id = 0;
 static volatile int g_distance_thread_running = 0;
@@ -419,6 +420,7 @@ static void *Distance_Thread_Func(void *arg) {
 	}
 
 	while (g_distance_thread_running) {
+		// 切换避障检测区域（Zone 1/2）期间暂停轮询，避免与切区命令争用或误报超时
 		if (g_udp_paused) {
 			usleep(50000);
 			continue;
@@ -479,7 +481,7 @@ static int Stop_Distance_Thread(void) {
 	return 0;
 }
 
-/* ==================== 索引切换/查询接口 ==================== */
+// ==================== 索引切换/查询接口 ====================
 
 /**
  * @brief 向指定端口发送命令并读取响应
@@ -516,7 +518,7 @@ static int Switch_Zone(int zone, int port) {
 	char request[32];
 	char response[BUFFER_SIZE];
 	int ret2;
-	/* 双相机测试车仅启用后避障(14967)与右避障(14966)；四相机环境恢复 UDP_PORT_FRONT/UDP_PORT_LEFT 校验 */
+	// 双相机测试车仅启用后避障(14967)与右避障(14966)；四相机环境恢复 UDP_PORT_FRONT/UDP_PORT_LEFT 校验
 	if (port != UDP_PORT_BACK && port != UDP_PORT_RIGHT) 
 	{
 		LOG_ERROR("[Invalid port (port=%d)\n", port);
@@ -579,7 +581,7 @@ int Get_Zone_Index(int port) {
 	return -1;
 }
 
-/* ==================== 对外接口函数 ==================== */
+// ==================== 对外接口函数 ====================
 
 int Init_Udp_Socket(void) {
 	printf("[get_obstacle_dis] ===== Initializing obstacle distance module =====\n");
@@ -637,7 +639,7 @@ void Resume_Udp_Request(void) {
 	printf("[get_obstacle_dis] UDP request resumed\n");
 }
 
-/* ==================== 测试函数 ==================== */
+// ==================== 测试函数 ====================
 
 int Main_Get_Distance(void) {
 	printf("========================================\n");

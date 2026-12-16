@@ -16,7 +16,7 @@
 
 #include <pthread.h>
 
-/* ==================== 数据结构定义 ==================== */
+// ==================== 数据结构定义 ====================
 
 /**
  * @brief 障碍物距离数据结构体
@@ -35,19 +35,18 @@ typedef struct {
 // 服务端端口（当前对齐测试车双相机环境：ov_v=右避障 14966, ov_v_1=后避障 14967）
 #define UDP_PORT_RIGHT          14966  // ov_v (右避障)
 #define UDP_PORT_BACK           14967  // ov_v_1 (后避障)
-/* 四相机现场车端口（后续切回四相机环境时恢复）：
-#define UDP_PORT_FRONT          14981  // ov_v (前避障)
-#define UDP_PORT_BACK           14982  // ov_v_1 (后避障)
-#define UDP_PORT_LEFT           14983  // ov_v_2 (左避障)
-#define UDP_PORT_RIGHT          14984  // ov_v_3 (右避障)
-*/
+//  四相机现场车端口（后续切回四相机环境时恢复）：
+// #define UDP_PORT_FRONT          14981  // ov_v (前避障)
+// #define UDP_PORT_BACK           14982  // ov_v_1 (后避障)
+// #define UDP_PORT_LEFT           14983  // ov_v_2 (左避障)
+// #define UDP_PORT_RIGHT          14984  // ov_v_3 (右避障)
 
-/* ==================== 配置宏定义 ==================== */
+// ==================== 配置宏定义 ====================
 
 // 滤波器配置
 #define FILTER_WINDOW_SIZE 5  // 滑动平均滤波窗口大小
 
-/* ==================== 对外接口函数 ==================== */
+// ==================== 对外接口函数 ====================
 
 /**
  * @brief 初始化障碍物距离检测模块
@@ -97,7 +96,7 @@ int Get_Zone_Index(int port);
  */
 void Get_Distance_Data(distance_data_t *data);
 
-/* ==================== 测试函数 ==================== */
+// ==================== 测试函数 ====================
 
 int Main_Get_Distance(void);
 

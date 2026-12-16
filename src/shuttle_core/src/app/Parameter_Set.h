@@ -181,4 +181,4 @@ int Load_Config(void);
 void Process_FlashInfo_Changes(void);
 
 
-#endif /* PARAMETER_SET_H */
+#endif // PARAMETER_SET_H

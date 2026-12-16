@@ -16,14 +16,12 @@
 #include "position_data_store.h"
 #include "../common/log.h"
 
-/*
- * 模块职责（与 position_data_store 协作）：
- * 1. 解析 config/rssi.conf，并将 MySQL 连接与 SNMP 信号采集解耦：
- *    - 填了数据库信息即可驱动 position_data_store 进行启动同步、周期刷新与本地写回；
- *    - 同时填了 SNMP 信息且 enabled=1 时启用停车到位后的异步 RSSI 采集。
- * 2. 不直接读写 position_data.csv，所有写盘均经 position_data_store 统一原子执行，
- *    确保 RSSI 采样绝不覆盖本地任务提交的 state 与 pallet_id。
- */
+// 模块职责（与 position_data_store 协作）：
+// 1. 解析 config/rssi.conf，并将 MySQL 连接与 SNMP 信号采集解耦：
+//    - 填了数据库信息即可驱动 position_data_store 进行启动同步、周期刷新与本地写回；
+//    - 同时填了 SNMP 信息且 enabled=1 时启用停车到位后的异步 RSSI 采集。
+// 2. 不直接读写 position_data.csv，所有写盘均经 position_data_store 统一原子执行，
+//    确保 RSSI 采样绝不覆盖本地任务提交的 state 与 pallet_id。
 #define DB_TABLE_TOKEN "{db_table}"
 
 typedef struct
@@ -88,7 +86,7 @@ static char* TrimConfigValue(char* text)
     return text;
 }
 
-/* 解析 config/rssi.conf，兼容原有 16 项键名，并解耦 DB 与 SNMP 开关。 */
+// 解析 config/rssi.conf，兼容原有 16 项键名，并解耦 DB 与 SNMP 开关。
 static int LoadConfig(void)
 {
     FILE* fp;
@@ -189,18 +187,17 @@ static int LoadConfig(void)
                     *g_config.point_query;
     has_snmp_fields = *g_config.snmp_host && *g_config.snmp_oid;
 
-    /* 当前纯本地模式暂不连接 MySQL，忽略 rssi.conf 中的 db_* 配置；后续兼容 PES 时恢复：
-    if (has_db_fields)
-    {
-        const char* marker = strstr(g_config.point_query, DB_TABLE_TOKEN);
-        if (!marker || strstr(marker + sizeof(DB_TABLE_TOKEN) - 1, DB_TABLE_TOKEN))
-        {
-            LOG_ERROR("point_query 必须包含一次 {db_table} 表名占位符");
-            return 0;
-        }
-        g_db_enabled = 1;
-    }
-    */
+    // 当前纯本地模式暂不连接 MySQL，忽略 rssi.conf 中的 db_* 配置；后续兼容 PES 时恢复：
+    //    if (has_db_fields)
+    //    {
+    //        const char* marker = strstr(g_config.point_query, DB_TABLE_TOKEN);
+    //        if (!marker || strstr(marker + sizeof(DB_TABLE_TOKEN) - 1, DB_TABLE_TOKEN))
+    //        {
+    //            LOG_ERROR("point_query 必须包含一次 {db_table} 表名占位符");
+    //            return 0;
+    //        }
+    //        g_db_enabled = 1;
+    //    }
     (void)has_db_fields;
     g_db_enabled = 0;
 
@@ -221,7 +218,7 @@ invalid:
     return 0;
 }
 
-/* 通过 SNMP 从 AP 读取当前 RSSI。 */
+// 通过 SNMP 从 AP 读取当前 RSSI。
 static int SnmpReadRssi(const char* ip)
 {
     netsnmp_session session;
@@ -283,11 +280,11 @@ static int SnmpReadRssi(const char* ip)
 static void* RssiWorker(void* unused)
 {
     struct timespec next_refresh;
-    int refresh_enabled = 0; /* 纯本地模式不定时刷库；恢复 DB 时改回 g_db_enabled && (g_config.state_refresh_interval_sec > 0) */
+    int refresh_enabled = 0; // 纯本地模式不定时刷库；恢复 DB 时改回 g_db_enabled && (g_config.state_refresh_interval_sec > 0)
     (void)unused;
 
-    /* 启动初始化：纯本地模式直接加载本地 position_data.csv（不连 MySQL）。
-     * 后续兼容 PES/MySQL 时恢复：PositionDataInitOrSync(RSSI_DATA_FILE); */
+    // 启动初始化：纯本地模式直接加载本地 position_data.csv（不连 MySQL）。
+    // 后续兼容 PES/MySQL 时恢复：PositionDataInitOrSync(RSSI_DATA_FILE);
     PositionDataInitFromCsv(RSSI_DATA_FILE);
 
     LOG_INFO("[rssi_collector] 后台已就绪: db_enabled=%d, snmp_enabled=%d, refresh_sec=%d",
@@ -329,15 +326,14 @@ static void* RssiWorker(void* unused)
         if (!g_pending)
         {
             pthread_mutex_unlock(&g_request_lock);
-            /* 当前纯本地模式暂不执行定时刷库，后续兼容 PES 时恢复：
-            if (g_db_enabled)
-            {
-                if (!PositionDataIsInitialized())
-                    PositionDataInitOrSync(RSSI_DATA_FILE);
-                else
-                    PositionDataSyncFromDb(1);
-            }
-            */
+            // 当前纯本地模式暂不执行定时刷库，后续兼容 PES 时恢复：
+            //            if (g_db_enabled)
+            //            {
+            //                if (!PositionDataIsInitialized())
+            //                    PositionDataInitOrSync(RSSI_DATA_FILE);
+            //                else
+            //                    PositionDataSyncFromDb(1);
+            //            }
             if (refresh_enabled)
             {
                 clock_gettime(CLOCK_REALTIME, &next_refresh);
@@ -403,32 +399,31 @@ int RssiStart(void)
         return 0;
     }
 
-    /* 当前纯本地模式暂不配置 MySQL 连接，只使用本地 position_data.csv；后续兼容 PES 时恢复：
-    PositionDataDbConfig db_cfg;
-    memset(&db_cfg, 0, sizeof(db_cfg));
-    if (g_db_enabled)
-    {
-        db_cfg.enabled = 1;
-        db_cfg.write_enabled = LocalTaskConfig_IsDbSyncWriteEnabled();
-        db_cfg.db_port = g_config.db_port;
-        snprintf(db_cfg.db_host, sizeof(db_cfg.db_host), "%s", g_config.db_host);
-        snprintf(db_cfg.db_user, sizeof(db_cfg.db_user), "%s", g_config.db_user);
-        snprintf(db_cfg.db_password, sizeof(db_cfg.db_password), "%s", g_config.db_password);
-        snprintf(db_cfg.db_name, sizeof(db_cfg.db_name), "%s", g_config.db_name);
-        snprintf(db_cfg.db_table, sizeof(db_cfg.db_table), "%s", g_config.db_table);
-        snprintf(db_cfg.point_query, sizeof(db_cfg.point_query), "%s", g_config.point_query);
-        PositionDataConfigureDb(&db_cfg);
-    }
-    else
-    {
-        PositionDataConfigureDb(NULL);
-    }
-    */
+    // 当前纯本地模式暂不配置 MySQL 连接，只使用本地 position_data.csv；后续兼容 PES 时恢复：
+    //    PositionDataDbConfig db_cfg;
+    //    memset(&db_cfg, 0, sizeof(db_cfg));
+    //    if (g_db_enabled)
+    //    {
+    //        db_cfg.enabled = 1;
+    //        db_cfg.write_enabled = LocalTaskConfig_IsDbSyncWriteEnabled();
+    //        db_cfg.db_port = g_config.db_port;
+    //        snprintf(db_cfg.db_host, sizeof(db_cfg.db_host), "%s", g_config.db_host);
+    //        snprintf(db_cfg.db_user, sizeof(db_cfg.db_user), "%s", g_config.db_user);
+    //        snprintf(db_cfg.db_password, sizeof(db_cfg.db_password), "%s", g_config.db_password);
+    //        snprintf(db_cfg.db_name, sizeof(db_cfg.db_name), "%s", g_config.db_name);
+    //        snprintf(db_cfg.db_table, sizeof(db_cfg.db_table), "%s", g_config.db_table);
+    //        snprintf(db_cfg.point_query, sizeof(db_cfg.point_query), "%s", g_config.point_query);
+    //        PositionDataConfigureDb(&db_cfg);
+    //    }
+    //    else
+    //    {
+    //        PositionDataConfigureDb(NULL);
+    //    }
     PositionDataConfigureDb(NULL);
 
     if (!g_db_enabled && !g_snmp_enabled)
     {
-        /* 无 DB 且无 SNMP 时，直接尝试加载本地 CSV（不存在则静默）而不必起后台线程。 */
+        // 无 DB 且无 SNMP 时，直接尝试加载本地 CSV（不存在则静默）而不必起后台线程。
         PositionDataInitFromCsv(RSSI_DATA_FILE);
         LOG_INFO("RSSI 与数据库同步均未启用，保持纯本地模式");
         return 1;

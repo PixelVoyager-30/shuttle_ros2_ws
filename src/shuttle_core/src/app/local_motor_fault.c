@@ -15,7 +15,7 @@
 #include "../common/typestr.h"
 #include "../common/log.h"
 
-/* 载货行走异常时停车、写入车辆故障状态，并通知WCS。 */
+// 载货行走异常时停车、写入车辆故障状态，并通知WCS。
 void LocalMotor_FailLoadedMove(int horizontal)
 {
     // Step 1：先停止对应方向的物理行走，阻止故障继续扩大。
@@ -40,7 +40,7 @@ void LocalMotor_FailLoadedMove(int horizontal)
     WCS_Ack(1);
 }
 
-/* 横向载货行走时核对托盘光电；检测不到托盘则故障停车。 */
+// 横向载货行走时核对托盘光电；检测不到托盘则故障停车。
 int LocalMotor_CheckCrossLoad(void)
 {
     int loaded, detected;

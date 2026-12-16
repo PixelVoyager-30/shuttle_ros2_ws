@@ -16,7 +16,7 @@
 #include "../driver/sensor/scan.h"
 #include <string.h>
 
-/* 校验并受理一帧本地任务；返回0表示受理或重复帧，1表示拒绝。 */
+// 校验并受理一帧本地任务；返回0表示受理或重复帧，1表示拒绝。
 unsigned char RcsAcceptLocalFrame(const unsigned char* buf, int len)
 {
     HDRecMod task;
@@ -30,7 +30,7 @@ unsigned char RcsAcceptLocalFrame(const unsigned char* buf, int len)
     if (task.seqNo) return 0;
     if (task.taskType < 1 || task.taskType > 6) return 1;
     if (!LocalExecution_TryAdmission()) return 1;
-    // Step 2：取得下发租约，再核对模式、停车、载货和起点。
+    // Step 2：取得下发占用权，再核对自动模式、停车、载货和起点坐标。
     required_hasrack = task.taskType == 5 ? 0 : task.taskType == 6 ? 1 : !!task.hasrack;
     RevCopyRam((unsigned char*)&task.distance, (unsigned char*)&distance, 4);
     pthread_mutex_lock(&RamData_mutex);
@@ -76,7 +76,7 @@ unsigned char RcsAcceptLocalFrame(const unsigned char* buf, int len)
         RamData.taskNo = task.taskNo;
         LocalExecution_Accept();
     }
-    // Step 4：释放锁和租约；移动任务受理后清除旧扫码缓存。
+    // Step 4：释放互斥锁和下发占用权；移动任务受理后清除旧扫码缓存，确保到点读到新码。
     pthread_mutex_unlock(&RamData_mutex);
     if (valid && task.taskType <= 4) Clear_Scan_Data();
     LocalExecution_EndAdmission();

@@ -13,7 +13,7 @@
 #include "log.h"
 #include "typestr.h"
 
-/* 主循环 50ms，每 2 个周期发送一次（约 10Hz） */
+// 主循环 50ms，每 2 个周期发送一次（约 10Hz）
 #define FLEET_REPORT_DIVIDER 2u
 
 static int g_fleet_udp_fd = -1;
@@ -29,6 +29,7 @@ static uint64_t get_utc_time_ms(void)
     return (uint64_t)tv.tv_sec * 1000u + (uint64_t)(tv.tv_usec / 1000);
 }
 
+// 判断当前电机状态是否属于“直行/横行移动中”（不包含举升、停车等动作）
 static int is_travel_run_begin(unsigned char rb)
 {
     return (rb == order_run_front_check1 ||
@@ -53,6 +54,7 @@ int Fleet_Reporter_Init(void)
         return 0;
     }
 
+    // 优先从环境变量读取上报地址和端口，便于 launch 统一配置；未设置则走默认 127.0.0.1:5002
     const char *host = getenv("SHUTTLE_FLEET_UDP_HOST");
     if (host == NULL || host[0] == '\0') {
         host = SHUTTLE_LOCAL_STATE_HOST;
@@ -73,6 +75,7 @@ int Fleet_Reporter_Init(void)
         return -1;
     }
 
+    // 设为非阻塞模式，确保 ROS 2 节点未启动或接收慢时绝不卡住底盘 50ms 主循环
     int flags = fcntl(fd, F_GETFL, 0);
     if (flags >= 0) {
         (void)fcntl(fd, F_SETFL, flags | O_NONBLOCK);
@@ -99,6 +102,7 @@ void Fleet_Reporter_Publish(void)
         return;
     }
 
+    // 每调用 2 次发 1 帧，将 50ms 主循环节拍降频为约 10Hz 上报
     if ((++g_fleet_tick_cnt % FLEET_REPORT_DIVIDER) != 0u) {
         return;
     }
@@ -119,6 +123,7 @@ void Fleet_Reporter_Publish(void)
     unsigned char task_source = SHUTTLE_TASK_SOURCE_NONE;
     unsigned char trajectory_active = 0;
 
+    // 一次性从主控共享结构体读出所需字段，缩短持锁时间
     pthread_mutex_lock(&RamData_mutex);
     run_begin = RamData.run_begin;
     run_mode = RamData.run_mode;
@@ -136,7 +141,7 @@ void Fleet_Reporter_Publish(void)
     task_source = RamData.task_source;
     trajectory_active = RamData.trajectory_active;
 
-    /* 停车回到空闲或切入手动时，自动清理已完成任务的轨迹激活标记 */
+    // 停车回到空闲或切入手动时，自动清理已完成任务的轨迹激活标记
     if (run_begin == order_stop || run_mode == 0u) {
         if (RamData.trajectory_active != 0u) {
             RamData.trajectory_active = 0u;
@@ -151,7 +156,7 @@ void Fleet_Reporter_Publish(void)
     int scan_valid = (g_scan_data.scan_flag == 1u) &&
                      is_valid_point(g_scan_data.x, g_scan_data.y, g_scan_data.z);
 
-    /* 当前位置：行走途中若实时扫到有效码则优先使用最新扫码点，否则使用逻辑点位 TP_target_point */
+    // 当前位置：行走途中若实时扫到有效码则优先使用最新扫码点，否则使用逻辑点位 TP_target_point
     if (traveling && scan_valid) {
         pkt.cur_x = g_scan_data.x;
         pkt.cur_y = g_scan_data.y;
@@ -166,7 +171,7 @@ void Fleet_Reporter_Publish(void)
         pkt.cur_z = g_scan_data.z;
     }
 
-    /* 当前移动轨迹（起点 -> 终点）及来源 */
+    // 只有自动模式、正在行走、轨迹有效且起点终点不同时，才认为存在可绘制的移动轨迹
     int has_valid_traj = (run_mode == 1u) &&
                          traveling &&
                          (trajectory_active == 1u) &&
@@ -193,7 +198,7 @@ void Fleet_Reporter_Publish(void)
         pkt.task_source = SHUTTLE_TASK_SOURCE_NONE;
     }
 
-    /* 电池电量与充电状态（对齐 web_control.c:1361-1378） */
+    // 电池电量与充电状态（测试车未接 485 电池时 g_battery_data 为全 0，此处固定上报 0）
     unsigned int pct = (unsigned int)g_battery_data.percentage / 10u;
     if (pct > 100u) {
         pct = 100u;
@@ -208,7 +213,7 @@ void Fleet_Reporter_Publish(void)
     }
     pkt.is_charging = is_charging;
 
-    /* 车辆状态（对齐 task.c Updata_To_Rcs_Data + 充电识别） */
+    // 车辆状态（对齐 task.c Updata_To_Rcs_Data + 充电识别）
     if (run_mode == 0u) {
         pkt.car_state = (err_total != 0u)
                             ? SHUTTLE_CAR_STATE_ERROR
@@ -232,7 +237,7 @@ void Fleet_Reporter_Publish(void)
     pkt.has_error = (err_total != 0u) ? 1u : 0u;
     pkt.timestamp_ms = get_utc_time_ms();
 
-    /* 非阻塞发送，对端未启动或丢包时不阻塞主控线程 */
+    // 非阻塞发送，对端未启动或丢包时不阻塞主控线程
     (void)sendto(g_fleet_udp_fd,
                  &pkt,
                  sizeof(pkt),

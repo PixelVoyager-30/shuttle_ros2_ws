@@ -33,7 +33,7 @@ static int LocalInboundWinRename(const char* from, const char* to)
 #else
 #include <unistd.h>
 
-/* RK3588上直接用POSIX文件接口；这几个宏只是为了单元测试里替换系统调用。 */
+// RK3588上直接用POSIX文件接口；这几个宏只是为了单元测试里替换系统调用。
 extern int fileno(FILE* stream);
 extern int fsync(int fd);
 #ifndef LOCAL_INBOUND_FILENO
@@ -134,7 +134,7 @@ typedef struct
     int location;
 } MapPoint;
 
-/* 复制字符串，放不下就算失败；memmove允许源和目标相同或重叠。 */
+// 复制字符串，放不下就算失败；memmove允许源和目标相同或重叠。
 static int CopyText(char* destination, size_t size, const char* source)
 {
     size_t length;
@@ -147,14 +147,14 @@ static int CopyText(char* destination, size_t size, const char* source)
     return 1;
 }
 
-/* 检查字段里有没有逗号和换行，有的话写进CSV会把表格式冲乱。 */
+// 检查字段里有没有逗号和换行，有的话写进CSV会把表格式冲乱。
 static int TextIsSafeCsvField(const char* text)
 {
     return text && strchr(text, ',') == NULL && strchr(text, '\r') == NULL &&
            strchr(text, '\n') == NULL;
 }
 
-/* 把"x/y/z"解析成坐标，三个值都必须在1~255之间，多余字符算非法。 */
+// 把"x/y/z"解析成坐标，三个值都必须在1~255之间，多余字符算非法。
 static int ParsePoint(const char* text, InboundPoint* point)
 {
     char tail;
@@ -166,7 +166,7 @@ static int ParsePoint(const char* text, InboundPoint* point)
            point->z > 0 && point->z <= UCHAR_MAX;
 }
 
-/* 把坐标拼成"x/y/z"字符串，缓冲区不够就算失败。 */
+// 把坐标拼成"x/y/z"字符串，缓冲区不够就算失败。
 static int FormatPoint(char* output, size_t size, const InboundPoint* point)
 {
     int written;
@@ -176,14 +176,14 @@ static int FormatPoint(char* output, size_t size, const InboundPoint* point)
     return written >= 0 && (size_t)written < size;
 }
 
-/* 判断两个坐标是不是同一个点。 */
+// 判断两个坐标是不是同一个点。
 static int PointsEqual(const InboundPoint* left, const InboundPoint* right)
 {
     return left && right && left->x == right->x && left->y == right->y &&
            left->z == right->z;
 }
 
-/* 按x、y、z顺序比大小。选货位时距离相同就用它定先后，保证每次结果一样。 */
+// 按x、y、z顺序比大小。选货位时距离相同就用它定先后，保证每次结果一样。
 static int PointLess(const InboundPoint* left, const InboundPoint* right)
 {
     if (left->x != right->x) return left->x < right->x;
@@ -191,7 +191,7 @@ static int PointLess(const InboundPoint* left, const InboundPoint* right)
     return left->z < right->z;
 }
 
-/* 刷新并同步文件内容，无论成功与否都关闭文件；不负责后续替换的目录同步。 */
+// 刷新并同步文件内容，无论成功与否都关闭文件；不负责后续替换的目录同步。
 static int FlushSyncAndClose(FILE* fp)
 {
     int synced = fflush(fp) == 0 && LOCAL_INBOUND_FSYNC(LOCAL_INBOUND_FILENO(fp)) == 0;
@@ -199,7 +199,7 @@ static int FlushSyncAndClose(FILE* fp)
     return synced && closed;
 }
 
-/* 先写临时文件再改名替换正式CSV，避免别人读到只写了一半的表。 */
+// 先写临时文件再改名替换正式CSV，避免别人读到只写了一半的表。
 static int LocalInboundReplaceFile(const char* path, const char* temporary_path)
 {
     if (LOCAL_INBOUND_RENAME(temporary_path, path) == 0)
@@ -208,7 +208,7 @@ static int LocalInboundReplaceFile(const char* path, const char* temporary_path)
     return 0;
 }
 
-/* 读取时兼容中文状态；内存和落盘统一使用0/1表示未分配/已分配。 */
+// 读取时兼容中文状态；内存和落盘统一使用0/1表示未分配/已分配。
 // 未分配(0) → 已分配(1) → 执行中 → 已存储
 //                               ↘ 失败
 
@@ -230,7 +230,7 @@ static const char* NormalizeSkuStatus(const char* status)
     return NULL;
 }
 
-/* 判断子任务状态是否为表单支持的四种值。 */
+// 判断子任务状态是否为表单支持的四种值。
 static int IsTaskStatus(const char* status)
 {
     return status &&
@@ -238,7 +238,7 @@ static int IsTaskStatus(const char* status)
          strcmp(status, TASK_COMPLETED) == 0 || strcmp(status, TASK_FAILED) == 0);
 }
 
-/* 读整张SKU表到内存，任何一行不合法就整表读取失败，并通过error返回原因。 */
+// 读整张SKU表到内存，任何一行不合法就整表读取失败，并通过error返回原因。
 static int ReadSkuTable(const char* path, SkuTable* table, char* error, size_t error_size)
 {
     FILE* fp;
@@ -369,7 +369,7 @@ static int ReadSkuTable(const char* path, SkuTable* table, char* error, size_t e
     return 1;
 }
 
-/* 把SKU表写入临时文件，写完整后替换正式文件。 */
+// 把SKU表写入临时文件，写完整后替换正式文件。
 static int WriteSkuTable(const char* path, const SkuTable* table)
 {
     FILE* fp;
@@ -409,7 +409,7 @@ failed:
     return 0;
 }
 
-/* 判断两份SKU记录是否完全一致，避免覆盖人工刚刚修改的当前托盘。 */
+// 判断两份SKU记录是否完全一致，避免覆盖人工刚刚修改的当前托盘。
 static int SkuRowsEqual(const SkuRow* left, const SkuRow* right)
 {
     return left && right &&
@@ -423,11 +423,9 @@ static int SkuRowsEqual(const SkuRow* left, const SkuRow* right)
         strcmp(left->error_code, right->error_code) == 0;
 }
 
-/*
- * 重新读取最新SKU表，只修改当前托盘的一行。
- * 这样可保留其他SKU的最新修改，避免用任务开始时读到的旧表覆盖整张表。
- * 当前没有文件锁，重读与保存之间发生的外部修改仍可能被覆盖。
- */
+// 重新读取最新SKU表，只修改当前托盘的一行。
+// 这样可保留其他SKU的最新修改，避免用任务开始时读到的旧表覆盖整张表。
+// 当前没有文件锁，重读与保存之间发生的外部修改仍可能被覆盖。
 static int ReplaceLatestSkuRow(const char* path, const SkuRow* expected,
                                const SkuRow* replacement, int remove_row)
 {
@@ -467,7 +465,7 @@ static int ReplaceLatestSkuRow(const char* path, const SkuRow* expected,
     return WriteSkuTable(path, &latest);
 }
 
-/* 读取任务表；表头或任意任务行不合法时返回失败。 */
+// 读取任务表；表头或任意任务行不合法时返回失败。
 static int ReadBusinessTasks(const char* path, BusinessTaskTable* table)
 {
     FILE* fp;
@@ -533,7 +531,7 @@ static int ReadBusinessTasks(const char* path, BusinessTaskTable* table)
     return 1;
 }
 
-/* 将任务表写入临时文件，再替换正式文件。 */
+// 将任务表写入临时文件，再替换正式文件。
 static int WriteBusinessTasks(const char* path, const BusinessTaskTable* table)
 {
     FILE* fp;
@@ -574,10 +572,8 @@ failed:
     return 0;
 }
 
-/*
- * 给一个主任务建四个子任务；已经有完整四条时什么都不做，可以重复调用。
- * task_data.csv也是规划器的唯一任务来源。
- */
+// 给一个主任务建四个子任务；已经有完整四条时什么都不做，可以重复调用。
+// task_data.csv也是规划器的唯一任务来源。
 static int EnsureBusinessTaskRows(const char* path, const SkuRow* sku)
 {
     static const char* categories[4] = {"移动", "取货", "移动", "放货"};
@@ -586,8 +582,8 @@ static int EnsureBusinessTaskRows(const char* path, const SkuRow* sku)
     int found = 0;
     InboundPoint target;
 
-    /* 已分配SKU也会进入这里复用或重建四步任务，必须先检查交接点与数据库 location=1 约束，
-     * 避免旧分配或手工编辑绕过 ChooseNearestStorage 规则；OUT 仍可向交接点卸货。 */
+    // 已分配SKU也会进入这里复用或重建四步任务，必须先检查交接点与数据库 location=1 约束，
+    // 避免旧分配或手工编辑绕过 ChooseNearestStorage 规则；OUT 仍可向交接点卸货。
     {
         int target_location = 0;
         if (!ParsePoint(sku->target_point, &target) ||
@@ -661,7 +657,7 @@ static int EnsureBusinessTaskRows(const char* path, const SkuRow* sku)
     return WriteBusinessTasks(path, &table);
 }
 
-/* 把四个子任务的状态合成主任务状态，供上面判断该执行、已完成还是失败。 */
+// 把四个子任务的状态合成主任务状态，供上面判断该执行、已完成还是失败。
 static int GetBusinessTaskStatus(const char* path, const char* parent_task_id,
                                  char* status, size_t status_size)
 {
@@ -702,7 +698,7 @@ static int GetBusinessTaskStatus(const char* path, const char* parent_task_id,
     return CopyText(status, status_size, TASK_PENDING);
 }
 
-/* 从已完成的入库任务中取得实际放货点，供同托盘出库使用。 */
+// 从已完成的入库任务中取得实际放货点，供同托盘出库使用。
 static int GetCompletedInboundTarget(const char* task_file, const SkuRow* sku,
                                      char* target, size_t target_size)
 {
@@ -733,7 +729,7 @@ static int GetCompletedInboundTarget(const char* task_file, const SkuRow* sku,
     return found == 1;
 }
 
-/* 在表头里按列名找列号，找不到返回-1。地图表的列顺序因此可以变。 */
+// 在表头里按列名找列号，找不到返回-1。地图表的列顺序因此可以变。
 static int FindColumn(char** fields, int count, const char* name)
 {
     int index;
@@ -743,7 +739,7 @@ static int FindColumn(char** fields, int count, const char* name)
     return -1;
 }
 
-/* 读取地图点位、占用状态和转弯板标记，用于筛选入库货位。 */
+// 读取地图点位、占用状态和转弯板标记，用于筛选入库货位。
 static int ReadMapPoints(const char* path, MapPoint* points, size_t* count)
 {
     FILE* fp;
@@ -831,7 +827,7 @@ static int ReadMapPoints(const char* path, MapPoint* points, size_t* count)
     return 1;
 }
 
-/* 检查目标点是否已被SKU占用或预留，避免重复分配。 */
+// 检查目标点是否已被SKU占用或预留，避免重复分配。
 static int IsReservedBySku(const SkuTable* table, const InboundPoint* point)
 {
     size_t index;
@@ -848,10 +844,8 @@ static int IsReservedBySku(const SkuTable* table, const InboundPoint* point)
     return 0;
 }
 
-/*
- * 在同层的空闲货位里挑一个最近的：用现有规划器逐个试能不能走到，
- * 再按路径距离、路径段数、坐标顺序选最优。已被其他SKU选中的货位跳过。
- */
+// 在同层的空闲货位里挑一个最近的：用现有规划器逐个试能不能走到，
+// 再按路径距离、路径段数、坐标顺序选最优。已被其他SKU选中的货位跳过。
 static int ChooseNearestStorage(const char* map_file, const SkuTable* sku_table,
                                 const InboundPoint* entry, InboundPoint* selected, char* error,
                                 size_t error_size)
@@ -917,7 +911,7 @@ static int ChooseNearestStorage(const char* map_file, const SkuTable* sku_table,
     return 1;
 }
 
-/* 从SKU和任务表中找最大编号，生成下一个不重复的主任务号。 */
+// 从SKU和任务表中找最大编号，生成下一个不重复的主任务号。
 static unsigned int NextTaskNumber(const SkuTable* table, const char* task_file,
                                    const char* prefix)
 {
@@ -951,17 +945,15 @@ static unsigned int NextTaskNumber(const SkuTable* table, const char* task_file,
     return maximum + 1;
 }
 
-/*
- * 挑出这一轮要处理的SKU。已分配和执行中的SKU算"处理中"，表里最多只能有一条。
- * 有处理中的就先恢复；否则按表中顺序选待入库或待出库的托盘。
- * 返回1表示选中，0表示没有待办，-1表示同时有多条处理中记录，-2表示存在失败SKU。
- */
+// 挑出这一轮要处理的SKU。已分配和执行中的SKU算"处理中"，表里最多只能有一条。
+// 有处理中的就先恢复；否则按表中顺序选待入库或待出库的托盘。
+// 返回1表示选中，0表示没有待办，-1表示同时有多条处理中记录，-2表示存在失败SKU。
 static int FindActionableSku(const SkuTable* table, size_t* selected_index,
                              int* is_new)
 {
     size_t index;
     int active_found = 0;
-    size_t pending_index = table->count;   /* 等于count表示还没找到待办记录 */
+    size_t pending_index = table->count;   // 等于count表示还没找到待办记录
 
     // 扫描SKU表，同时记录正在执行的任务和第一条新请求。
     for (index = 0; index < table->count; ++index)
@@ -1006,7 +998,7 @@ static int FindActionableSku(const SkuTable* table, size_t* selected_index,
     return 0;
 }
 
-/* 给新SKU选好货位，写回SKU表并建出四个可以直接执行的子任务。 */
+// 给新SKU选好货位，写回SKU表并建出四个可以直接执行的子任务。
 static int PrepareNewSku(const char* sku_file, const char* task_file,
                          const char* map_file, SkuTable* table,
                          size_t sku_index, char* error,
@@ -1083,7 +1075,7 @@ static int PrepareNewSku(const char* sku_file, const char* task_file,
     return 1;
 }
 
-/* 出库只接受已绑定在货位的托盘；固定出口空闲且可达后才生成任务。 */
+// 出库只接受已绑定在货位的托盘；固定出口空闲且可达后才生成任务。
 static int PrepareOutboundSku(const char* sku_file, const char* task_file,
                               const char* map_file, SkuTable* table,
                               size_t sku_index, char* error, size_t error_size)
@@ -1168,7 +1160,7 @@ static int PrepareOutboundSku(const char* sku_file, const char* task_file,
     return 1;
 }
 
-/* 核对取放货点后，完成入库写回或删除已出库的SKU行。 */
+// 核对取放货点后，完成入库写回或删除已出库的SKU行。
 static int CompleteSku(const char* sku_file, const SkuRow* task_sku)
 {
     SkuRow completed = *task_sku;  // 在副本上生成完成状态，原记录用于检查托盘信息是否已变化。
@@ -1211,7 +1203,7 @@ static int CompleteSku(const char* sku_file, const SkuRow* task_sku)
     return ReplaceLatestSkuRow(sku_file, task_sku, &completed, 0);
 }
 
-/* 将任务执行失败的结果写入SKU；子任务状态由规划器维护。 */
+// 将任务执行失败的结果写入SKU；子任务状态由规划器维护。
 static int FailSku(const char* sku_file, const SkuRow* task_sku,
                    const char* error_code)
 {
@@ -1221,10 +1213,8 @@ static int FailSku(const char* sku_file, const SkuRow* task_sku,
     return ReplaceLatestSkuRow(sku_file, task_sku, &failed, 0);
 }
 
-/*
- * 逐个处理SKU表中的待办记录，直到没有待办记录为止。每轮先等车辆就绪再读取SKU表，
- * 以文件里的最新内容为准；已分配任务可根据任务号恢复，不重复建任务。
- */
+// 逐个处理SKU表中的待办记录，直到没有待办记录为止。每轮先等车辆就绪再读取SKU表，
+// 以文件里的最新内容为准；已分配任务可根据任务号恢复，不重复建任务。
 int LocalInbound_RunPendingOnce(const char* sku_file,
                                 const char* task_file,
                                 const char* map_file)
@@ -1350,7 +1340,7 @@ int LocalInbound_RunPendingOnce(const char* sku_file,
     }
 }
 
-/* 快速检测 sku_file 是否存在且包含待处理或异常记录；无文件/空表静默返回 0。 */
+// 快速检测 sku_file 是否存在且包含待处理或异常记录；无文件/空表静默返回 0。
 int LocalInbound_HasPendingWork(const char* sku_file)
 {
     SkuTable table;
@@ -1368,7 +1358,7 @@ int LocalInbound_HasPendingWork(const char* sku_file)
     fclose(fp);
 
     if (!ReadSkuTable(sku_file, &table, error, sizeof(error)))
-        return 1; /* 文件存在但格式损坏时交由主流程记录错误日志 */
+        return 1; // 文件存在但格式损坏时交由主流程记录错误日志
     action = FindActionableSku(&table, &sku_index, &is_new);
     return action != 0;
 }

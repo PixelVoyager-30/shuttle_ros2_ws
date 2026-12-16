@@ -9,16 +9,12 @@
 #ifndef LOCAL_MOTOR_FAULT_H
 #define LOCAL_MOTOR_FAULT_H
 
-/*
- * 顶升机构到达横行位后核对载货光电。正常返回1；车辆标记载货但前后
- * 光电均未检测到托盘时执行故障停车并返回0。只能由主控制线程调用。
- */
+// 顶升机构到达横行位后核对载货光电。正常返回1；车辆标记载货但前后
+// 光电均未检测到托盘时执行故障停车并返回0。只能由主控制线程调用。
 int LocalMotor_CheckCrossLoad(void);
 
-/*
- * 立即停止载货行走并写入掉货故障。horizontal非0停止横向电机，
- * 为0停止纵向电机；随后将任务结果置为失败并向WCS发送确认。
- */
+// 立即停止载货行走并写入掉货故障。horizontal非0停止横向电机，
+// 为0停止纵向电机；随后将任务结果置为失败并向WCS发送确认。
 void LocalMotor_FailLoadedMove(int horizontal);
 
 #endif

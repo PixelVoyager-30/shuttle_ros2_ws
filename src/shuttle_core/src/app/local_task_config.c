@@ -34,6 +34,7 @@ static LocalTaskConfigState g_cfg = {
     1
 };
 
+// 去掉字符串首尾空白字符（直接原地修改）
 static char* TrimSpaces(char* text)
 {
     char* end;
@@ -45,6 +46,7 @@ static char* TrimSpaces(char* text)
     return text;
 }
 
+// 解析 "0" 或 "1" 布尔开关值，合法返回 1，非法返回 0
 static int ParseBinaryFlag(const char* text, int* out)
 {
     if (!text || !out)
@@ -62,6 +64,7 @@ static int ParseBinaryFlag(const char* text, int* out)
     return 0;
 }
 
+// 解析单个坐标文本 "x/y/z"（范围 1~255），非法格式返回 0
 static int ParsePointToken(const char* token, LocalCfgPoint* out)
 {
     int x, y, z;
@@ -78,6 +81,7 @@ static int ParsePointToken(const char* token, LocalCfgPoint* out)
     return 1;
 }
 
+// 解析逗号分隔的坐标列表（如 "1/1/1,1/2/1"），任一项非法则整体返回 0
 static int ParsePointList(const char* text, LocalCfgPoint* list, int capacity,
                           int* out_count, int allow_empty)
 {
@@ -121,6 +125,7 @@ static int ParsePointList(const char* text, LocalCfgPoint* list, int capacity,
     return 1;
 }
 
+// 写入默认配置：允许执行、关闭数据库同步写回、默认交接点为 1/1/1
 static void FillDefaultState(LocalTaskConfigState* state)
 {
     memset(state, 0, sizeof(*state));
@@ -147,6 +152,7 @@ int LocalTaskConfig_Load(const char* path)
     unsigned int line_no = 0;
     LocalTaskConfigState next_cfg;
 
+    // 1. 先准备好默认配置；配置文件不存在时静默沿用默认配置
     FillDefaultState(&next_cfg);
     fp = fopen(cfg_path, "r");
     if (!fp)
@@ -166,6 +172,7 @@ int LocalTaskConfig_Load(const char* path)
         return 0;
     }
 
+    // 2. 逐行读取 key=value（跳过空行、# 注释与首行 UTF-8 BOM）
     while (fgets(line, sizeof(line), fp))
     {
         char* key;
@@ -209,7 +216,7 @@ int LocalTaskConfig_Load(const char* path)
         else if (strcmp(key, "reserved_passage_points") == 0 ||
                  strcmp(key, "reserved_passage_point") == 0)
         {
-            /* 兼容旧配置文件：保留通道点已统一由数据库 gb_resource_position.location=0 控制。 */
+            // 兼容旧配置文件：保留通道点已统一由数据库 gb_resource_position.location=0 控制。
             LOG_INFO("[local_task_config] %s 第 %u 行 %s 已弃用，禁放点位统一由数据库 location 字段控制，已忽略",
                      cfg_path, line_no, key);
         }
@@ -223,6 +230,7 @@ int LocalTaskConfig_Load(const char* path)
         goto invalid;
     fclose(fp);
 
+    // 3. 全部行校验通过后再整体切换生效，避免半截配置污染内存
     pthread_mutex_lock(&g_cfg_mutex);
     g_cfg = next_cfg;
     pthread_mutex_unlock(&g_cfg_mutex);

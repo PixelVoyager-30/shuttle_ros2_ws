@@ -31,12 +31,14 @@ namespace {
 using SteadyClock = std::chrono::steady_clock;
 using SystemClock = std::chrono::system_clock;
 
+// 获取当前 UTC 毫秒时间戳
 int64_t now_utc_ms() {
   return std::chrono::duration_cast<std::chrono::milliseconds>(
            SystemClock::now().time_since_epoch())
     .count();
 }
 
+// 将任务来源编号转为英文标签（PES / SELF / NONE）
 const char * task_source_label(uint8_t src) {
   switch (src) {
     case shuttle_msgs::msg::ShuttleState::TASK_SOURCE_PES:
@@ -48,6 +50,7 @@ const char * task_source_label(uint8_t src) {
   }
 }
 
+// 将车辆运行状态编号转为中文显示文本
 const char * car_state_label(uint8_t st) {
   switch (st) {
     case shuttle_msgs::msg::ShuttleState::CAR_STATE_READY:
@@ -91,6 +94,7 @@ struct VehicleRecord {
   int64_t last_rx_utc_ms{0};
 };
 
+// 对字符串中的引号、反斜杠与换行符做 JSON 转义
 std::string json_escape(const std::string & s) {
   std::string out;
   out.reserve(s.size() + 8);
@@ -107,6 +111,7 @@ std::string json_escape(const std::string & s) {
   return out;
 }
 
+// 将单台车辆状态序列化为 JSON 对象并追加到输出流
 void append_vehicle_json(std::ostringstream & oss,
                          const VehicleRecord & v,
                          SteadyClock::time_point now_steady) {
@@ -146,6 +151,7 @@ void append_vehicle_json(std::ostringstream & oss,
       << "}";
 }
 
+// 循环发送完整字节流，直到全部写完或对端断开
 bool send_all(int fd, const char * data, size_t len) {
   size_t sent = 0;
   while (sent < len) {
@@ -162,7 +168,9 @@ bool send_all(int fd, const char * data, size_t len) {
 
 class ShuttleFleetNode : public rclcpp::Node {
 public:
+  // 初始化多车同步节点：读取参数、按需绑定默认楼层、启动收发线程与定时广播
   ShuttleFleetNode() : Node("shuttle_fleet_node") {
+    // step 1: 声明并读取节点运行参数（通信端口、话题前缀、发布频率、超时阈值与 QoS）
     udp_bind_host_ = this->declare_parameter<std::string>("udp_bind_host", SHUTTLE_LOCAL_STATE_HOST);
     udp_port_ = static_cast<int>(this->declare_parameter<int>("udp_port", SHUTTLE_LOCAL_STATE_UDP_PORT));
     http_api_host_ = this->declare_parameter<std::string>("http_api_host", "127.0.0.1");
@@ -175,6 +183,7 @@ public:
     default_layer_ = static_cast<uint8_t>(this->declare_parameter<int>("default_layer", 0));
     qos_reliable_ = this->declare_parameter<bool>("qos_reliable", false);
 
+    // step 2: 对频率和超时参数做上下限保护，防止非法配置导致忙等或误判离线
     if (publish_rate_hz_ < 1.0) {
       publish_rate_hz_ = 1.0;
     } else if (publish_rate_hz_ > 20.0) {
@@ -187,10 +196,12 @@ public:
       local_state_timeout_sec_ = 0.5;
     }
 
+    // step 3: 若配置了默认楼层（如无硬件联调），提前绑定对应楼层话题
     if (default_layer_ > 0) {
       switch_layer_locked(default_layer_);
     }
 
+    // step 4: 启动本机 UDP 接收、HTTP 聚合服务以及定时 ROS 2 广播器
     start_udp_receiver();
     start_http_server();
 
@@ -209,7 +220,9 @@ public:
       qos_reliable_ ? "RELIABLE" : "BEST_EFFORT");
   }
 
+  // 释放节点资源：关闭监听 socket 唤醒阻塞线程并等待退出
   ~ShuttleFleetNode() override {
+    // step 1: 置位停止标志并关闭 UDP/HTTP 监听句柄，打断阻塞等待
     stop_flag_.store(true);
     if (udp_fd_ >= 0) {
       shutdown(udp_fd_, SHUT_RDWR);
@@ -221,6 +234,7 @@ public:
       close(http_listen_fd_);
       http_listen_fd_ = -1;
     }
+    // step 2: 等待 UDP 和 HTTP 后台线程安全退出
     if (udp_thread_.joinable()) {
       udp_thread_.join();
     }
@@ -230,6 +244,7 @@ public:
   }
 
 private:
+  // 构造 ROS 2 话题 QoS 策略（默认 BestEffort 适配工业 Wi-Fi）
   rclcpp::QoS make_qos() const {
     auto qos = rclcpp::QoS(rclcpp::KeepLast(5)).durability_volatile();
     if (qos_reliable_) {
@@ -240,6 +255,7 @@ private:
     return qos;
   }
 
+  // 根据楼层号拼接同层状态话题名（格式：<prefix>/layer_<z>/state）
   std::string make_layer_topic(uint8_t layer) const {
     std::string prefix = topic_prefix_;
     while (!prefix.empty() && prefix.back() == '/') {
@@ -248,7 +264,7 @@ private:
     return prefix + "/layer_" + std::to_string(static_cast<unsigned>(layer)) + "/state";
   }
 
-  /* 必须在 ROS 2 回调线程中调用；会短暂持 state_mutex_ 清空旧楼层缓存 */
+  // 动态切换同层发布/订阅话题并清空旧层他车缓存（须在 ROS 2 回调线程中调用）
   void switch_layer_locked(uint8_t new_layer) {
     if (new_layer == 0 || new_layer == active_layer_) {
       return;
@@ -257,10 +273,11 @@ private:
     const uint8_t old_layer = active_layer_;
     const std::string new_topic = make_layer_topic(new_layer);
 
-    /* 先注销旧楼层 Pub/Sub，防止换层瞬间旧层回调并发写入 */
+    // step 1: 先注销旧楼层 Pub/Sub，防止换层瞬间旧层回调继续写入
     layer_sub_.reset();
     layer_pub_.reset();
 
+    // step 2: 持锁更新当前楼层号、话题名，并清空旧楼层他车缓存
     {
       std::lock_guard<std::mutex> lock(state_mutex_);
       active_layer_ = new_layer;
@@ -268,6 +285,7 @@ private:
       peers_.clear();
     }
 
+    // step 3: 按新楼层话题重建发布者与订阅者，并记录切换日志
     auto qos = make_qos();
     layer_pub_ = this->create_publisher<shuttle_msgs::msg::ShuttleState>(new_topic, qos);
     layer_sub_ = this->create_subscription<shuttle_msgs::msg::ShuttleState>(
@@ -286,20 +304,23 @@ private:
     }
   }
 
+  // ROS 2 订阅回调：接收同层他车状态消息并刷新本地缓存
   void on_peer_state(const shuttle_msgs::msg::ShuttleState::SharedPtr msg) {
     if (!msg || msg->board_id == 0) {
       return;
     }
 
+    // step 1: 持锁过滤掉本车自身广播以及不属于当前楼层的残留消息
     std::lock_guard<std::mutex> lock(state_mutex_);
     const uint16_t my_id = self_has_data_ ? self_state_.board_id : default_board_id_;
     if (my_id != 0 && msg->board_id == my_id) {
-      return;  /* 过滤本车自身广播 */
+      return;  // 过滤本车自身广播
     }
     if (active_layer_ > 0 && msg->cur_z != active_layer_) {
-      return;  /* 二次兜底：屏蔽异层残留包 */
+      return;  // 二次兜底：屏蔽异层残留包
     }
 
+    // step 2: 将消息字段转存为本地车辆记录并打上接收时间戳
     VehicleRecord rec;
     rec.board_id = msg->board_id;
     rec.is_self = false;
@@ -325,6 +346,7 @@ private:
     rec.last_rx_steady = SteadyClock::now();
     rec.last_rx_utc_ms = now_utc_ms();
 
+    // step 3: 写入他车缓存表，首次发现该车时打印上线日志
     bool is_new = (peers_.find(rec.board_id) == peers_.end());
     peers_[rec.board_id] = rec;
 
@@ -339,6 +361,7 @@ private:
     }
   }
 
+  // 定时主任务：清理离线他车、检测楼层切换并对外广播本车状态
   void on_timer() {
     const auto now_steady = SteadyClock::now();
     VehicleRecord self_copy;
@@ -346,6 +369,7 @@ private:
     uint8_t desired_layer = 0;
     std::vector<uint16_t> expired_peers;
 
+    // step 1: 持锁读取本车最新状态，并同步清理超时未上报的离线他车
     {
       std::lock_guard<std::mutex> lock(state_mutex_);
 
@@ -362,7 +386,7 @@ private:
         }
       }
 
-      /* 清理离线超时的同层他车 */
+      // 清理离线超时的同层他车
       for (auto it = peers_.begin(); it != peers_.end(); ) {
         double peer_age = std::chrono::duration<double>(
                             now_steady - it->second.last_rx_steady)
@@ -376,16 +400,17 @@ private:
       }
     }
 
+    // step 2: 在锁外打印离线车辆日志，避免持锁执行日志输出
     for (uint16_t id : expired_peers) {
       RCLCPP_INFO(this->get_logger(), "同层车辆 board_id=%u 超时离线，已从缓存移除", id);
     }
 
-    /* 检测换层或首次确定楼层 */
+    // step 3: 首次确定楼层或检测到换层时，动态切换 /shuttle/layer_<z>/state 话题
     if (desired_layer > 0 && desired_layer != active_layer_) {
       switch_layer_locked(desired_layer);
     }
 
-    /* 发布本车状态到当前楼层话题 */
+    // step 4: 本车在线且楼层匹配时，将本车坐标、轨迹与状态广播到当前楼层话题
     if (self_online && layer_pub_ && self_copy.board_id != 0 &&
         self_copy.cur_z > 0 && self_copy.cur_z == active_layer_) {
       shuttle_msgs::msg::ShuttleState msg;
@@ -414,7 +439,9 @@ private:
     }
   }
 
+  // 创建并绑定本机 UDP 监听端口，启动后台收包线程
   void start_udp_receiver() {
+    // step 1: 创建 UDP socket 并配置端口复用与 200ms 接收超时
     int fd = socket(AF_INET, SOCK_DGRAM, 0);
     if (fd < 0) {
       RCLCPP_ERROR(this->get_logger(), "创建本机 UDP socket 失败: %s", strerror(errno));
@@ -426,9 +453,10 @@ private:
 
     struct timeval tv;
     tv.tv_sec = 0;
-    tv.tv_usec = 200000;  /* 200ms 超时，确保退出响应快 */
+    tv.tv_usec = 200000;  // 200ms 超时，确保退出响应快
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 
+    // step 2: 绑定到本机指定地址和端口（默认 127.0.0.1:5002）
     struct sockaddr_in addr;
     std::memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
@@ -446,13 +474,16 @@ private:
       return;
     }
 
+    // step 3: 保存句柄并启动 UDP 接收线程
     udp_fd_ = fd;
     udp_thread_ = std::thread(&ShuttleFleetNode::udp_recv_loop, this);
   }
 
+  // 后台循环接收本机 C 主控发来的 36 字节 UDP 状态包并刷新本车内存状态
   void udp_recv_loop() {
     uint8_t buf[256];
     while (!stop_flag_.load() && rclcpp::ok()) {
+      // step 1: 阻塞读取一帧 UDP 数据，超时或信号中断则继续循环检查退出标志
       ssize_t n = recvfrom(udp_fd_, buf, sizeof(buf), 0, nullptr, nullptr);
       if (n < 0) {
         if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
@@ -465,6 +496,7 @@ private:
         continue;
       }
 
+      // step 2: 校验包长、魔数和协议版本，丢弃非本协议数据包
       if (static_cast<size_t>(n) != sizeof(ShuttleLocalStatePacket)) {
         continue;
       }
@@ -476,6 +508,7 @@ private:
         continue;
       }
 
+      // step 3: 解包为本地记录并在锁内覆盖本车最新状态
       VehicleRecord rec;
       rec.board_id = (pkt.board_id != 0) ? pkt.board_id : default_board_id_;
       rec.is_self = true;
@@ -508,7 +541,9 @@ private:
     }
   }
 
+  // 创建并监听本机 HTTP 服务端口（默认 127.0.0.1:5001），启动接入线程
   void start_http_server() {
+    // step 1: 创建 TCP socket 并配置端口复用与超时
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) {
       RCLCPP_ERROR(this->get_logger(), "创建本地 HTTP socket 失败: %s", strerror(errno));
@@ -523,6 +558,7 @@ private:
     tv.tv_usec = 200000;
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 
+    // step 2: 绑定本机地址端口并开始监听
     struct sockaddr_in addr;
     std::memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
@@ -546,10 +582,12 @@ private:
       return;
     }
 
+    // step 3: 保存监听句柄并启动 HTTP 接入循环线程
     http_listen_fd_ = fd;
     http_thread_ = std::thread(&ShuttleFleetNode::http_accept_loop, this);
   }
 
+  // 后台循环接收本机 HTTP 短连接并逐个分发处理
   void http_accept_loop() {
     while (!stop_flag_.load() && rclcpp::ok()) {
       int client_fd = accept(http_listen_fd_, nullptr, nullptr);
@@ -569,7 +607,9 @@ private:
     }
   }
 
+  // 处理单次 HTTP 请求：解析路径，路由 /fleet_state 或 /health 并写回 JSON 响应
   void handle_http_client(int client_fd) {
+    // step 1: 设置 500ms 读写超时并读取 HTTP 请求首行，提取方法与路径
     struct timeval tv;
     tv.tv_sec = 0;
     tv.tv_usec = 500000;
@@ -602,6 +642,7 @@ private:
       path = path.substr(0, qpos);
     }
 
+    // step 2: 按请求路径生成对应的 JSON 响应体
     std::string status_line = "200 OK";
     std::string body;
 
@@ -614,6 +655,7 @@ private:
       body = "{\"status\":\"error\",\"msg\":\"not found\"}";
     }
 
+    // step 3: 拼装 HTTP/1.1 响应头与正文并完整发送给客户端
     std::ostringstream resp;
     resp << "HTTP/1.1 " << status_line << "\r\n"
          << "Content-Type: application/json; charset=utf-8\r\n"
@@ -626,6 +668,7 @@ private:
     (void)send_all(client_fd, out.data(), out.size());
   }
 
+  // 汇总当前楼层本车与所有在线他车状态，生成给 Web 热力图使用的 JSON 字符串
   std::string build_fleet_state_json() {
     const auto now_steady = SteadyClock::now();
     uint8_t layer_copy = 0;
@@ -634,6 +677,7 @@ private:
     VehicleRecord self_copy;
     std::vector<VehicleRecord> peers_copy;
 
+    // step 1: 短暂持锁复制本车与未超时的他车列表，锁外再做排序与 JSON 拼接
     {
       std::lock_guard<std::mutex> lock(state_mutex_);
       layer_copy = active_layer_;
@@ -660,6 +704,7 @@ private:
       }
     }
 
+    // step 2: 合并本车与他车列表并排序，保证前端展示顺序稳定
     std::vector<VehicleRecord> vehicles;
     vehicles.reserve(peers_copy.size() + (self_online ? 1 : 0));
     if (self_online) {
@@ -671,11 +716,12 @@ private:
     std::sort(vehicles.begin(), vehicles.end(),
               [](const VehicleRecord & a, const VehicleRecord & b) {
                 if (a.is_self != b.is_self) {
-                  return a.is_self;  /* 本车排第一，其余按 board_id 升序 */
+                  return a.is_self;  // 本车排第一，其余按 board_id 升序
                 }
                 return a.board_id < b.board_id;
               });
 
+    // step 3: 拼装 JSON（包含当前楼层、本车、他车数组与合并后的全部车辆数组）
     std::ostringstream oss;
     oss << "{"
         << "\"status\":\"success\","
@@ -713,7 +759,7 @@ private:
     return oss.str();
   }
 
-  /* 参数 */
+  // 参数
   std::string udp_bind_host_;
   int udp_port_{SHUTTLE_LOCAL_STATE_UDP_PORT};
   std::string http_api_host_;
@@ -726,20 +772,20 @@ private:
   uint8_t default_layer_{0};
   bool qos_reliable_{false};
 
-  /* ROS 2 对象 */
+  // ROS 2 对象
   uint8_t active_layer_{0};
   std::string active_topic_;
   rclcpp::Publisher<shuttle_msgs::msg::ShuttleState>::SharedPtr layer_pub_;
   rclcpp::Subscription<shuttle_msgs::msg::ShuttleState>::SharedPtr layer_sub_;
   rclcpp::TimerBase::SharedPtr timer_;
 
-  /* 共享状态 */
+  // 共享状态
   std::mutex state_mutex_;
   bool self_has_data_{false};
   VehicleRecord self_state_;
   std::map<uint16_t, VehicleRecord> peers_;
 
-  /* 网络线程 */
+  // 网络线程
   std::atomic<bool> stop_flag_{false};
   int udp_fd_{-1};
   int http_listen_fd_{-1};
@@ -747,6 +793,7 @@ private:
   std::thread http_thread_;
 };
 
+// 节点进程入口：忽略 SIGPIPE，启动并运行 ShuttleFleetNode 事件循环
 int main(int argc, char ** argv) {
   signal(SIGPIPE, SIG_IGN);
   rclcpp::init(argc, argv);

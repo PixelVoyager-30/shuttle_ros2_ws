@@ -4,17 +4,15 @@
 #include <stdlib.h>
 #include <string.h>
 
-/*
- * 模块职责：
- * 1. 只读 rssi_collector 维护好的本地点位 CSV。
- * 2. 提供距离查询、地图边界统计和遍历辅助能力。
- * 3. 不写 CSV，也不访问数据库。
- *
- * 说明：
- * - CSV 兼容 6 列（xyz,distance_x,distance_y,state,junction,RSSI）
- *   和 7 列（xyz,distance_x,distance_y,state,junction,RSSI,pallet_id）格式。
- * - junction 与 pallet_id 字段只做表头和数据合法性校验，不参与距离计算和遍历规则。
- */
+// 模块职责：
+// 1. 只读 rssi_collector 维护好的本地点位 CSV。
+// 2. 提供距离查询、地图边界统计和遍历辅助能力。
+// 3. 不写 CSV，也不访问数据库。
+//
+// 说明：
+// - CSV 兼容 6 列（xyz,distance_x,distance_y,state,junction,RSSI）
+//   和 7 列（xyz,distance_x,distance_y,state,junction,RSSI,pallet_id）格式。
+// - junction 与 pallet_id 字段只做表头和数据合法性校验，不参与距离计算和遍历规则。
 #define CSV_LINE_MAX 512
 
 static char g_local_file[256] = {0};
@@ -25,7 +23,7 @@ static int g_last_y = 0;
 
 const char* local_file = "position_data.csv";
 
-/* 清空模块状态，并释放动态行缓存。 */
+// 清空模块状态，并释放动态行缓存。
 static void ResetDistanceState(void)
 {
     g_local_file[0] = '\0';
@@ -36,7 +34,7 @@ static void ResetDistanceState(void)
     g_last_y = 0;
 }
 
-/* 按实际 Y 坐标扩展每行最大 X 的缓存。 */
+// 按实际 Y 坐标扩展每行最大 X 的缓存。
 static int EnsureRowCacheCapacity(int y)
 {
     int new_size;
@@ -64,7 +62,7 @@ static int EnsureRowCacheCapacity(int y)
     return 1;
 }
 
-/* 按逗号拆分一行 CSV，并保留空字段。 */
+// 按逗号拆分一行 CSV，并保留空字段。
 static int SplitCsvLine(char* line, char** fields, int max_fields)
 {
     int count = 0;
@@ -87,7 +85,7 @@ static int SplitCsvLine(char* line, char** fields, int max_fields)
     return count;
 }
 
-/* 校验一个文本字段是否为合法整数。 */
+// 校验一个文本字段是否为合法整数。
 static int ParseCsvInt(const char* value)
 {
     char* end = NULL;
@@ -99,7 +97,7 @@ static int ParseCsvInt(const char* value)
     return end != value && *end == '\0';
 }
 
-/* 绑定并校验本地地图 CSV。 */
+// 绑定并校验本地地图 CSV。
 int DistanceInitLocal(const char* csv_file)
 {
     FILE* fp;
@@ -111,7 +109,7 @@ int DistanceInitLocal(const char* csv_file)
     if (!csv_file || !*csv_file)
         return 0;
 
-    /* 每次重新绑定前先清空旧状态，失败后模块保持未初始化。 */
+    // 每次重新绑定前先清空旧状态，失败后模块保持未初始化。
     ResetDistanceState();
 
     fp = fopen(csv_file, "r");
@@ -175,7 +173,7 @@ int DistanceInitLocal(const char* csv_file)
     return 1;
 }
 
-/* 查询某个点位对应的距离坐标。 */
+// 查询某个点位对应的距离坐标。
 int QueryPointLocal(const char* point_code, int* distance_x, int* distance_y)
 {
     FILE* fp;
@@ -214,7 +212,7 @@ int QueryPointLocal(const char* point_code, int* distance_x, int* distance_y)
     return 0;
 }
 
-/* 计算两个点位在同一直线上的距离。 */
+// 计算两个点位在同一直线上的距离。
 int GetDistanceFromLocal(const char* point1, const char* point2)
 {
     int x1;
@@ -234,7 +232,7 @@ int GetDistanceFromLocal(const char* point1, const char* point2)
     return -1;
 }
 
-/* 检查当前是否已经绑定可读的地图 CSV。 */
+// 检查当前是否已经绑定可读的地图 CSV。
 int IsDistanceMapAvailable(void)
 {
     FILE* fp;
@@ -250,7 +248,7 @@ int IsDistanceMapAvailable(void)
     return 1;
 }
 
-/* 清空当前绑定的 CSV 路径和遍历缓存。 */
+// 清空当前绑定的 CSV 路径和遍历缓存。
 void DistanceClose(void)
 {
     ResetDistanceState();
@@ -283,7 +281,7 @@ int GetMapBounds(int* max_x, int* max_y, int* max_z)
     if (g_row_max_x && g_row_cache_size > 0)
         memset(g_row_max_x, 0, (size_t)g_row_cache_size * sizeof(int));
 
-    /* 按实际扫描到的最大 Y 动态扩展行缓存，不再受固定行数限制。 */
+    // 按实际扫描到的最大 Y 动态扩展行缓存，不再受固定行数限制。
     while (fgets(line, sizeof(line), fp))
     {
         int x;
@@ -352,7 +350,7 @@ void search_next_point(int x, int y, int z, int* next_x, int* next_y, int* next_
     if (!next_x || !next_y || !next_z)
         return;
 
-    /* 遍历路径依赖当前 CSV 中的地图形状。 */
+    // 遍历路径依赖当前 CSV 中的地图形状。
     if (!GetMapBounds(&max_x, &max_y, &max_z))
     {
         *next_x = x;
@@ -381,33 +379,33 @@ void search_next_point(int x, int y, int z, int* next_x, int* next_y, int* next_
     {
         if (came_from_max_x)
         {
-            /* 刚从 max_x 回到 2/1，跳到下一行 */
+            // 刚从 max_x 回到 2/1，跳到下一行
             *next_x = 2;
             *next_y = y + 1;
         }
         else if (x < max_x)
         {
-            /* 递增 */
+            // 递增
             *next_x = x + 1;
             *next_y = y;
         }
-        else /* x == max_x，行末：回到同行 X=2 */
+        else // x == max_x，行末：回到同行 X=2
         {
             *next_x = 2;
             *next_y = y;
         }
     }
-    else  /* y >= 2 */
+    else  // y >= 2
     {
         if (just_switched_row)
         {
-            /* 刚换行到 2/y：回退到 1/y */
+            // 刚换行到 2/y：回退到 1/y
             *next_x = 1;
             *next_y = y;
         }
         else if (came_from_max_x)
         {
-            /* 从 max_x 回到 2/y：跳到下一行 */
+            // 从 max_x 回到 2/y：跳到下一行
             if (y < max_y)
             {
                 *next_x = 2;
@@ -415,7 +413,7 @@ void search_next_point(int x, int y, int z, int* next_x, int* next_y, int* next_
             }
             else
             {
-                /* 最后一行末尾：停在原地不动 */
+                // 最后一行末尾：停在原地不动
                 *next_x = -1;
                 *next_y = -1;
                 return;
@@ -423,19 +421,19 @@ void search_next_point(int x, int y, int z, int* next_x, int* next_y, int* next_
         }
         else if (x == max_x)
         {
-            /* 行末：回到同行 X=2 */
+            // 行末：回到同行 X=2
             *next_x = 2;
             *next_y = y;
         }
         else if (x == 1)
         {
-            /* 回退到底：开始正向递增 */
+            // 回退到底：开始正向递增
             *next_x = 2;
             *next_y = y;
         }
         else
         {
-            /* 正向递增中 */
+            // 正向递增中
             *next_x = x + 1;
             *next_y = y;
         }

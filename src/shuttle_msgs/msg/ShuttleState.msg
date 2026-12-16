@@ -1,4 +1,4 @@
-# 四向穿梭车同层多机共享状态消息 (ROS 2 Foxy 兼容)
+# 四向穿梭车同层多机共享状态消息 (ROS 2 Foxy)
 
 # 消息发布时间戳
 builtin_interfaces/Time stamp
@@ -6,7 +6,7 @@ builtin_interfaces/Time stamp
 # 车辆唯一编号（与 config.json 中 board_id 一致）
 uint16 board_id
 
-# 当前逻辑坐标 (X, Y, Z)，Z 为楼层号（同层互订与地图展示依据）
+# 当前逻辑坐标 (X, Y, Z)，Z 为楼层号
 uint8 cur_x
 uint8 cur_y
 uint8 cur_z
@@ -20,10 +20,10 @@ uint8 end_x
 uint8 end_y
 uint8 end_z
 
-# 轨迹/任务来源常量（用于 Web 双色轨迹标记与后续多机仲裁）
+# 轨迹/任务来源（用于 Web 双色轨迹标记）
 uint8 TASK_SOURCE_NONE = 0
-uint8 TASK_SOURCE_PES  = 1   # 上位机 PES/WCS 下发
-uint8 TASK_SOURCE_SELF = 2   # 车端自主规划/遍历
+uint8 TASK_SOURCE_PES  = 1   # 上位机 PES 下发
+uint8 TASK_SOURCE_SELF = 2   # 车端自主规划
 uint8 task_source
 
 # 车辆运行状态常量（对齐华德 RCS 协议 carState 定义）

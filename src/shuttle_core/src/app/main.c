@@ -14,11 +14,11 @@
 
 static volatile bool g_running = true;
 
-/* 默认日志文件路径和配置 */
+// 默认日志文件路径和配置
 #define LOG_FILE_PATH       "logs/linux_shuttle.log"
-#define LOG_MAX_SIZE_MB     1024     /* 单文件最大 1024MB */
-#define LOG_MAX_FILES       10       /* 按大小轮转保留 10 个历史文件 */
-#define LOG_MAX_DAYS        10       /* 按天轮转保留 10 天 */
+#define LOG_MAX_SIZE_MB     1024     // 单文件最大 1024MB
+#define LOG_MAX_FILES       10       // 按大小轮转保留 10 个历史文件
+#define LOG_MAX_DAYS        10       // 按天轮转保留 10 天
 
 // 信号处理函数
 static void signal_handler(int signum)
@@ -30,12 +30,10 @@ static void signal_handler(int signum)
     LOG_INFO("收到信号 %d, 准备退出...", signum);
 }
 
-/*
- * 本地表单常驻监听线程（当前纯本地模式，仅基于本地 CSV 运行）：
- * - 当 sku_data.csv 不存在或无待办记录时静默休眠，不打报错；
- * - 检测到待办记录时：确保本地点位表 position_data.csv 与距离表就绪，
- *   顺序执行四阶段入/出库并写回本地 CSV（暂不连接 MySQL，后续兼容 PES 时恢复）。
- */
+// 本地表单常驻监听线程（当前纯本地模式，仅基于本地 CSV 运行）：
+// - 当 sku_data.csv 不存在或无待办记录时静默休眠，不打报错；
+// - 检测到待办记录时：确保本地点位表 position_data.csv 与距离表就绪，
+//   顺序执行四阶段入/出库并写回本地 CSV（暂不连接 MySQL，后续兼容 PES 时恢复）。
 static void *local_task_planner_thread(void *arg)
 {
     int error_reported = 0;
@@ -50,13 +48,14 @@ static void *local_task_planner_thread(void *arg)
     {
         if (LocalInbound_HasPendingWork(LOCAL_SKU_DEFAULT_FILE))
         {
+            // 通知点位存储层本地任务正在执行，避免并发修改冲突
             PositionDataSetLocalTaskActive(1);
-            /* 当前纯本地模式暂不连接数据库，后续兼容 PES 时恢复 MySQL 同步：
-            if (PositionDataIsDbConfigured() && !PositionDataSyncBeforeLocalTask())
-            {
-                LOG_WARN("[local_inbound] 执行前数据库同步失败，将继续使用当前本地点位表");
-            }
-            */
+            // 当前纯本地模式暂不连接数据库，后续兼容 PES 时恢复 MySQL 同步：
+            // if (PositionDataIsDbConfigured() && !PositionDataSyncBeforeLocalTask())
+            // {
+            //     LOG_WARN("[local_inbound] 执行前数据库同步失败，将继续使用当前本地点位表");
+            // }
+            // 确保本地点位表与距离查询表已就绪
             PositionDataEnsureInitializedFromCsv(local_file);
             if (!IsDistanceMapAvailable())
             {
@@ -64,6 +63,7 @@ static void *local_task_planner_thread(void *arg)
             }
 
             {
+                // 串行处理 sku_data.csv 中的待办入/出库任务，完成后释放占用标志
                 int result = LocalInbound_RunPendingOnce(
                     LOCAL_SKU_DEFAULT_FILE,
                     LOCAL_BUSINESS_TASK_DEFAULT_FILE,
@@ -123,7 +123,7 @@ int main(void)
         return EXIT_FAILURE;
     }
 
-    // 常驻启动本地表单监听线程（无表或空表时静默待命，不干扰 PES）
+    // 常驻启动本地表单监听线程（无表或空表时静默待命）
     if (pthread_create(&planner_thread, NULL, local_task_planner_thread, NULL) != 0) {
         LOG_ERROR("本地任务规划线程创建失败");
         Close_Model();
@@ -138,6 +138,7 @@ int main(void)
         Task_Run();
     }
 
+    // 主循环退出后，先优雅停止本地任务规划线程，再释放底盘与外设资源
     if (planner_thread_started) {
         g_running = false;
         LocalTaskPlanner_RequestStop();

@@ -2,8 +2,8 @@
  * @file local_task_planner.c
  * @brief 本地任务规划与四阶段执行模块
  *
- * 扮演本地PES，负责任务队列读取、四阶段规划执行与异常失败收尾；
- * 遇车辆故障、货位阻塞或扫码冲突时立即记录异常快照并将任务标为失败退出，
+ * 负责本地任务队列读取、四阶段规划执行（前往取货、取货、前往放货、放货）与异常失败收尾；
+ * 遇车辆故障、货位阻塞或扫码冲突时立即记录异常信息并将任务标为失败退出，
  * 不挂起等待网页人工恢复，也不负责车辆本体清错或模式切换。
  */
 
@@ -29,7 +29,7 @@ static int LocalTaskWinRename(const char* from, const char* to)
 #define LOCAL_TASK_RENAME(from, to) LocalTaskWinRename((from), (to))
 #else
 #include <unistd.h>
-/* 部分严格C11/旧libc头文件不会暴露POSIX fileno原型。 */
+// 部分严格C11/旧libc头文件不会暴露POSIX fileno原型。
 extern int fileno(FILE* stream);
 extern int fsync(int fd);
 #define LOCAL_TASK_FILENO(fp) fileno(fp)
@@ -109,11 +109,8 @@ typedef enum
 
 // 规划/执行线程通过该标志退出等待并停止后续下发；不主动取消已下发的电机动作。
 static volatile sig_atomic_t g_local_task_stop_requested = 0;
-/*
- * 恢复状态由规划线程维护，网页线程只能读取状态并提交带请求序号的确认。
- * generation是任务异常代次：每次进入新的人工处理轮次递增，等待方只接受
- * 与当前代次匹配的确认，避免旧请求被下一次异常重复使用。
- */
+// 最近一次任务异常信息由规划线程写入，外部线程通过同一把锁安全读取；
+// g_local_task_recovery_generation 为每次异常自增的编号，用来区分不同次失败记录。
 static pthread_mutex_t g_local_task_recovery_mutex = PTHREAD_MUTEX_INITIALIZER;
 static uint32_t g_local_task_recovery_generation = 0;
 static LocalTaskRecoveryState g_local_task_recovery_status =
@@ -128,7 +125,7 @@ typedef struct
     int z;
 } LocalTaskPoint;
 
-/* 仅进程内最近一次已完成任务的非转弯板终点可用于连续任务交接。 */
+// 仅进程内最近一次已完成任务的非转弯板终点可用于连续任务交接。
 static struct
 {
     int valid;
@@ -136,10 +133,8 @@ static struct
     uint64_t action_generation;
 } g_confirmed_nonjunction_handoff = {0};
 
-/*
- * 规划开始前一次性读取的车辆状态，保证各字段来自同一时刻。
- * position取自RamData.TP_target_point，不是扫码器的实时值。
- */
+// 规划开始前一次性读取的车辆状态，保证各字段来自同一时刻。
+// position取自RamData.TP_target_point，不是扫码器的实时值。
 typedef struct
 {
     LocalTaskPoint position;
@@ -187,7 +182,7 @@ typedef struct
     char error_code[LOCAL_TASK_ID_MAX];
 } LocalTaskBusinessRow;
 
-/* CSV使用中文状态，内部仍使用稳定的整数枚举；读取时兼容旧版0~3。 */
+// CSV使用中文状态，内部仍使用稳定的整数枚举；读取时兼容旧版0~3。
 static const char* TaskStatusText(int status)
 {
     switch (status)
@@ -230,10 +225,8 @@ static int ParseTaskStatus(const char* value, int* status)
     return 1;
 }
 
-/*
- * 单任务拥有两段MOVE规划结果，执行结束后统一由FreeLocalTaskPlan释放。
- * initial_hasrack为1时只使用to_dropoff。
- */
+// 单任务拥有两段MOVE规划结果，执行结束后统一由FreeLocalTaskPlan释放。
+// initial_hasrack为1时只使用to_dropoff。
 typedef struct
 {
     LocalTaskInput input;
@@ -380,7 +373,7 @@ static int ParseTaskPoint(const char* value, LocalTaskPoint* point)
            CoordinateValid(point->z);
 }
 
-/* 解析task_data.csv中的一行子任务；主任务结构在四行全部读完后再校验。 */
+// 解析task_data.csv中的一行子任务；主任务结构在四行全部读完后再校验。
 static int ParseTaskRow(char* line, LocalTaskBusinessRow* row)
 {
     char* fields[LOCAL_TASK_FIELD_COUNT + 1] = {0};
@@ -419,11 +412,9 @@ static void FreeTaskList(LocalTaskList* list)
     list->row_count = 0;
 }
 
-/*
- * 一次性读取并校验任务CSV中的全部非空任务行。
- * 表头必须与expected_header完全一致，空行跳过。
- * 成功返回1并由调用方负责FreeTaskList；任一行非法时整份文件读取失败。
- */
+// 一次性读取并校验任务CSV中的全部非空任务行。
+// 表头必须与expected_header完全一致，空行跳过。
+// 成功返回1并由调用方负责FreeTaskList；任一行非法时整份文件读取失败。
 static int ReadTaskList(const char* task_file, LocalTaskList* list,
                         char* error, size_t error_size)
 {
@@ -611,7 +602,7 @@ static int ReadTaskList(const char* task_file, LocalTaskList* list,
                 goto invalid_group;
         }
         task->task_status = active_status;
-        /* 四步全完成的记录只作历史保留；未完成任务检查交接点策略与点位库 location=1 约束。 */
+        // 四步全完成的记录只作历史保留；未完成任务检查交接点策略与点位库 location=1 约束。
         if (active_status != LOCAL_TASK_STATUS_COMPLETED)
         {
             int loc = 1;
@@ -640,10 +631,8 @@ invalid_group:
     return 1;
 }
 
-/*
- * 将任务列表先写入临时文件，再替换正式CSV。
- * 返回1表示任务状态已经落盘，返回0时正式文件保持原内容。
- */
+// 将任务列表先写入临时文件，再替换正式CSV。
+// 返回1表示任务状态已经落盘，返回0时正式文件保持原内容。
 static int WriteTaskListAtomic(const char* task_file, const LocalTaskList* list)
 {
     char tmp_file[LOCAL_TASK_LINE_MAX];
@@ -701,10 +690,8 @@ write_fail:
     return 0;
 }
 
-/*
- * 条件更新一条任务的状态并写回CSV。
- * 写盘失败时恢复内存旧值，避免内存状态与文件状态继续分叉。
- */
+// 条件更新一条任务的状态并写回CSV。
+// 写盘失败时恢复内存旧值，避免内存状态与文件状态继续分叉。
 static int UpdateTaskStatus(const char* task_file, LocalTaskList* list,
                             size_t task_index, int expected_status, int new_status)
 {
@@ -772,7 +759,7 @@ static int UpdateTaskStatus(const char* task_file, LocalTaskList* list,
     return 1;
 }
 
-/* 当前子任务完成后，原子推进到下一子任务执行中。 */
+// 当前子任务完成后，原子推进到下一子任务执行中。
 static int AdvanceTaskPhase(const char* task_file, LocalTaskList* list,
                             size_t task_index, size_t completed_child)
 {
@@ -807,11 +794,9 @@ static int AdvanceTaskPhase(const char* task_file, LocalTaskList* list,
     return 1;
 }
 
-/*
- * 当前阶段明确从空车开始，因此全部待执行任务initial_hasrack必须为0。
- * 重启时只接受“已完成任务在前、未完成任务在后”的列表；执行中或失败
- * 表示上次动作结果需要人工核对，程序不会自动重试。
- */
+// 当前阶段明确从空车开始，因此全部待执行任务initial_hasrack必须为0。
+// 重启时只接受“已完成任务在前、未完成任务在后”的列表；执行中或失败
+// 表示上次动作结果需要人工核对，程序不会自动重试。
 static int ValidateTaskQueue(const LocalTaskList* list, size_t* first_pending,
                              char* error, size_t error_size)
 {
@@ -874,11 +859,9 @@ static int ParseMapPoint(const char* code, LocalTaskPoint* point)
                   &point->x, &point->y, &point->z, &tail) == 3;
 }
 
-/*
- * 从本地点位CSV读取A、B的state、junction及B的location；本函数只校验文件，不修改货位状态。
- * state允许0（空货位）、1（PES预约中）或2（有货），junction和location只允许0或1。
- * A或B在地图中缺失或重复出现时返回0。
- */
+// 从本地点位CSV读取A、B的state、junction及B的location；本函数只校验文件，不修改货位状态。
+// state允许0（空货位）、1（PES预约中）或2（有货），junction和location只允许0或1。
+// A或B在地图中缺失或重复出现时返回0。
 static int ReadTaskPointStates(const char* map_file,
                                const LocalTaskInput* task,
                                int* pickup_state, int* dropoff_state,
@@ -1007,13 +990,11 @@ static int ReadTaskPointStates(const char* map_file,
     return 1;
 }
 
-/*
- * 等待真实扫码和车辆安全条件就绪，就绪后写入车辆状态并返回1。
- * 首次就绪及转弯板交接以扫码定位；刚完成的非转弯板任务以电机确认位置交接。
- * 其他情况下扫码有效时在RamData_mutex内把扫码坐标同步到TP_target_point，
- * 并在同一把锁内复制同一时刻的车辆状态。
- * 收到停止请求时返回0，此时输出的车辆状态不可用。
- */
+// 等待真实扫码和车辆安全条件就绪，就绪后写入车辆状态并返回1。
+// 首次就绪及转弯板交接以扫码定位；刚完成的非转弯板任务以电机确认位置交接。
+// 其他情况下扫码有效时在RamData_mutex内把扫码坐标同步到TP_target_point，
+// 并在同一把锁内复制同一时刻的车辆状态。
+// 收到停止请求时返回0，此时输出的车辆状态不可用。
 static int WaitForVehicleReady(LocalTaskVehicleSnapshot* snapshot,
                                const LocalTaskPoint* expected_position)
 {
@@ -1102,7 +1083,7 @@ static int WaitForVehicleReady(LocalTaskVehicleSnapshot* snapshot,
             return 1;
         }
 
-        /* 首次及每5秒打印一次等待状态，避免循环日志刷屏。 */
+        // 首次及每5秒打印一次等待状态，避免循环日志刷屏。
         if (log_elapsed_ms == 0)
         {
             LOG_INFO("[local_task] 等待车辆状态就绪: scan=%d, timeout=%d, scan_point=%d/%d/%d, run=%d, mode=%d, web_mode=%d, err=%d, traversal=%d",
@@ -1126,7 +1107,7 @@ static int WaitForVehicleReady(LocalTaskVehicleSnapshot* snapshot,
     return 0;
 }
 
-/* 入库线程的前置就绪关口；不读取或修改任何业务CSV。 */
+// 入库线程的前置就绪关口；不读取或修改任何业务CSV。
 int LocalTaskPlanner_WaitUntilReady(void)
 {
     LocalTaskVehicleSnapshot snapshot;
@@ -1143,7 +1124,7 @@ static void LogPathLine(const char* title,
     size_t used = 0;
     size_t index;
 
-    (void)title; /* LOG_DISABLE构建中日志宏不会引用该参数。 */
+    (void)title; // LOG_DISABLE构建中日志宏不会引用该参数。
 
     if (!points || count == 0)
     {
@@ -1180,11 +1161,9 @@ static void LogPathLine(const char* title,
     free(text);
 }
 
-/*
- * 规划并打印一个MOVE步骤。
- * 成功后plan内存归调用方持有，需要用RecoveryPlanner_FreeResult释放。
- * 起终点相同时不分配路径并直接视为成功，plan保持清零状态。
- */
+// 规划并打印一个MOVE步骤。
+// 成功后plan内存归调用方持有，需要用RecoveryPlanner_FreeResult释放。
+// 起终点相同时不分配路径并直接视为成功，plan保持清零状态。
 static int PlanAndLogMove(int step, const char* map_file,
                           const LocalTaskPoint* start,
                           const LocalTaskPoint* target, int hasrack,
@@ -1193,7 +1172,7 @@ static int PlanAndLogMove(int step, const char* map_file,
     char error[256] = {0};
     int result;
 
-    (void)step; /* LOG_DISABLE构建中日志宏不会引用该参数。 */
+    (void)step; // LOG_DISABLE构建中日志宏不会引用该参数。
 
     if (!plan)
         return 0;
@@ -1237,13 +1216,11 @@ static void FreeLocalTaskPlan(LocalTaskPlan* plan)
     memset(plan, 0, sizeof(*plan));
 }
 
-/*
- * 使用车辆就绪时记录的状态生成单次取放货计划，成功返回0，失败返回-1。
- * 本函数只读取任务/地图并保存路径，不下发动作，也不修改CSV货位状态。
- * 前置条件：当前位置、A、B必须同层；车辆状态中的hasrack必须等于initial_hasrack。
- * 因此队列中除第一条外的任务只能是initial_hasrack=0，
- * 上一条任务放货结束后车辆必然为空车。
- */
+// 使用车辆就绪时记录的状态生成单次取放货计划，成功返回0，失败返回-1。
+// 本函数只读取任务/地图并保存路径，不下发动作，也不修改CSV货位状态。
+// 前置条件：当前位置、A、B必须同层；车辆状态中的hasrack必须等于initial_hasrack。
+// 因此队列中除第一条外的任务只能是initial_hasrack=0，
+// 上一条任务放货结束后车辆必然为空车。
 static LocalTaskPlanResult PlanTaskWithSnapshot(
     const char* map_file, const LocalTaskInput* input,
     const LocalTaskVehicleSnapshot* snapshot, LocalTaskPlan* plan)
@@ -1258,7 +1235,7 @@ static LocalTaskPlanResult PlanTaskWithSnapshot(
 
     if (!input || !snapshot || !plan)
     {
-        LOG_ERROR("[local_task] 任务输入、车辆状态快照或规划结果为空");
+        LOG_ERROR("[local_task] 任务输入、车辆当前状态或规划结果为空");
         return LOCAL_TASK_PLAN_FAILED;
     }
     memset(plan, 0, sizeof(*plan));
@@ -1358,10 +1335,8 @@ static LocalTaskPlanResult PlanTaskWithSnapshot(
     return LOCAL_TASK_PLAN_SUCCESS;
 }
 
-/*
- * 在RamData_mutex内读取执行状态；位置取自TP_target_point，不直接读取扫码器。
- * TP_target_point由电机层在到点后写入，因此可作为“已到达”的判据。
- */
+// 在RamData_mutex内读取执行状态；位置取自TP_target_point，不直接读取扫码器。
+// TP_target_point由电机层在到点后写入，因此可作为“已到达”的判据。
 static void CaptureExecutionSnapshot(LocalTaskVehicleSnapshot* snapshot)
 {
     IO_rec_data_t io_snapshot;
@@ -1399,7 +1374,7 @@ static void CaptureExecutionSnapshot(LocalTaskVehicleSnapshot* snapshot)
     }
 }
 
-/* 判断当前阶段能继续执行、需要暂停，还是必须失败退出。 */
+// 判断当前阶段能继续执行、需要暂停，还是必须失败退出。
 static LocalTaskExecResult EvaluateExecutionState(
     const LocalTaskVehicleSnapshot* snapshot)
 {
@@ -1442,12 +1417,10 @@ static const char* TaskConditionText(LocalTaskCondition condition)
     }
 }
 
-/*
- * 从position_data.csv重新加载后核验A/B货位。
- * 返回1表示条件满足，0仅表示货位条件不满足；-1是不可恢复数据错误，
- * -2是可有限重试的I/O/预占。这里同时核对货位state和托盘绑定；
- * 点位、距离或junction变化由地图热加载拒绝。
- */
+// 从position_data.csv重新加载后核验A/B货位。
+// 返回1表示条件满足，0仅表示货位条件不满足；-1是不可恢复数据错误，
+// -2是可有限重试的I/O/预占。这里同时核对货位state和托盘绑定；
+// 点位、距离或junction变化由地图热加载拒绝。
 static int TaskConditionReady(const LocalTaskInput* task,
                               LocalTaskCondition condition,
                               int* pickup_state, int* dropoff_state)
@@ -1491,10 +1464,8 @@ static int TaskConditionReady(const LocalTaskInput* task,
             (dropoff == 0 && !dropoff_pallet[0]));
 }
 
-/*
- * 网页任务异常恢复已移除：A无货、B有货或规划失败不再挂起等待网页按钮，
- * 而是立即发布终态异常快照并返回失败/停止，由调用方将任务标为失败并退出。
- */
+// 网页任务异常恢复已移除：A点无货、B点有货或规划失败不再挂起等待网页按钮，
+// 而是立即记录本次失败原因并返回失败/停止，由调用方将任务标为失败并退出。
 static LocalTaskExecResult WaitForTaskCondition(
     LocalTaskExecutionContext* context, const LocalTaskInput* task,
     LocalTaskCondition condition, int expected_hasrack,
@@ -1526,10 +1497,8 @@ static LocalTaskExecResult WaitForTaskCondition(
         LOCAL_TASK_EXEC_STOPPED : LOCAL_TASK_EXEC_FAILED;
 }
 
-/*
- * 网页任务异常恢复已移除：动作执行期间发生故障、暂停或转弯板扫码冲突时，
- * 立即发布终态异常快照并返回失败/停止，不挂起等待人工网页恢复确认。
- */
+// 网页任务异常恢复已移除：动作执行期间发生故障、暂停或转弯板扫码冲突时，
+// 立即记录本次失败原因并返回失败/停止，不挂起等待人工网页恢复。
 static LocalTaskExecResult WaitForRecoverableResume(
     LocalTaskExecutionContext* context, LocalTaskVehicleSnapshot* snapshot)
 {
@@ -1558,9 +1527,7 @@ static LocalTaskExecResult WaitForRecoverableResume(
         LOCAL_TASK_EXEC_STOPPED : LOCAL_TASK_EXEC_FAILED;
 }
 
-/*
- * 在电机报告到点后等待本段下发之后的新扫码；不一致则暂停，不能推进阶段。
- */
+// 在电机报告到点后等待本段下发之后的新扫码；不一致则暂停，不能推进阶段。
 static LocalTaskExecResult VerifyMoveArrivalScan(const LocalMovePoint* end,
                                                  unsigned int dispatch_scan_sequence)
 {
@@ -1593,13 +1560,11 @@ static LocalTaskExecResult VerifyMoveArrivalScan(const LocalMovePoint* end,
     return LOCAL_TASK_EXEC_STOPPED;
 }
 
-/*
- * 下发前核验一个载货直线段，全部安全返回1，数据异常或存在障碍返回0。
- * 路径压缩会省略直线中间点，只看waypoints两端可能漏掉途经货物。
- * 当前地图邻接坐标每次增减1，因此逐格扫描能覆盖被压缩掉的所有点。
- * 跳过车辆当前所在的起点（允许作为取货起点有货），包含移动终点；
- * 不修改占用、不搬走障碍，也不在此自动重规划。单车串行时依赖地图与实物一致。
- */
+// 下发前核验一个载货直线段，全部安全返回1，数据异常或存在障碍返回0。
+// 路径压缩会省略直线中间点，只看waypoints两端可能漏掉途经货物。
+// 当前地图邻接坐标每次增减1，因此逐格扫描能覆盖被压缩掉的所有点。
+// 跳过车辆当前所在的起点（允许作为取货起点有货），包含移动终点；
+// 不修改占用、不搬走障碍，也不在此自动重规划。单车串行时依赖地图与实物一致。
 static int LoadedSegmentIsClear(const LocalMovePoint* start, const LocalMovePoint* end)
 {
     int x, y, dx, dy;
@@ -1609,14 +1574,14 @@ static int LoadedSegmentIsClear(const LocalMovePoint* start, const LocalMovePoin
         start->z <= 0 || start->z > UCHAR_MAX ||
         ((start->x == end->x) == (start->y == end->y)))
         return 0;
-    /* 不能沿用规划时的旧占用快照；热加载还会拒绝点位集合、距离或junction变化。 */
+    // 每次载货段下发前都重新从文件读最新货位状态，避免沿用旧数据；同时校验地图结构未被改坏。
     PositionDataResult loaded = PositionDataReloadStatesDetailed();
     if (loaded != POSITION_DATA_OK)
     {
         LOG_ERROR("[local_task] 载货路径核验无法加载地图: %s", PositionDataResultText(loaded));
         return 0;
     }
-    /* 方向步长取-1、0、1；前面的检查保证同层、单轴且不是零长度段。 */
+    // 方向步长取-1、0、1；前面的检查保证同层、单轴且不是零长度段。
     dx = (end->x > start->x) - (end->x < start->x);
     dy = (end->y > start->y) - (end->y < start->y);
     x = start->x;
@@ -1626,7 +1591,7 @@ static int LoadedSegmentIsClear(const LocalMovePoint* start, const LocalMovePoin
         char pallet[64];
         x += dx;
         y += dy;
-        /* 空闲state还必须没有托盘绑定；缺点或绑定矛盾时按不可通行处理。 */
+        // 空闲state还必须没有托盘绑定；缺点或绑定矛盾时按不可通行处理。
         if (!PositionDataGetPointBinding((unsigned int)x, (unsigned int)y,
                                          (unsigned int)start->z, &state, &junction,
                                          pallet, sizeof(pallet)) ||
@@ -1639,18 +1604,16 @@ static int LoadedSegmentIsClear(const LocalMovePoint* start, const LocalMovePoin
     return 1;
 }
 
-/*
- * 按压缩路径逐段下发MOVE。下发前核验车辆安全条件、载货状态、起点，
- * 载货时另核验整段沿途占用；下发后等待停车、成功和电机位置到达终点。
- * 仅转弯板终点校验新扫码。无移动段时直接返回SUCCESS。
- */
+// 按压缩路径逐段下发MOVE。下发前核验车辆安全条件、载货状态、起点，
+// 载货时另核验整段沿途占用；下发后等待停车、成功和电机位置到达终点。
+// 仅转弯板终点校验新扫码。无移动段时直接返回SUCCESS。
 static LocalTaskExecResult ExecuteMovePlan(
     int step, const RecoveryPlanResult* plan, int hasrack,
     LocalTaskPoint* scan_expected)
 {
     size_t index;
 
-    (void)step; /* LOG_DISABLE构建中日志宏不会引用该参数。 */
+    (void)step; // LOG_DISABLE构建中日志宏不会引用该参数。
 
     if (!plan || plan->waypoint_count < 2)
         return LOCAL_TASK_EXEC_SUCCESS;
@@ -1719,8 +1682,8 @@ static LocalTaskExecResult ExecuteMovePlan(
                     Get_Scan_Data(&before_dispatch);
                     dispatch_scan_sequence = before_dispatch.valid_sequence;
                 }
-                /* 取货后的入库和出库共用本入口；空车允许从托盘下方通行。
-                 * 校验失败直接结束本次执行，不把已发现有货的路径下发给电机。 */
+                // 取货后的入库和出库共用本入口；空车允许从托盘下方通行。
+                // 校验失败直接结束本次执行，不把已发现有货的路径下发给电机。
                 if (hasrack && !LoadedSegmentIsClear(&start, &end))
                     return LOCAL_TASK_EXEC_FAILED;
                 dispatch_result = LocalMove_Dispatch(&start, &end, hasrack, next->junction);
@@ -1780,18 +1743,16 @@ static LocalTaskExecResult ExecuteMovePlan(
     return LOCAL_TASK_EXEC_SUCCESS;
 }
 
-/*
- * 下发并等待一次取货或放货动作，确认完成返回1。
- * action只接受LOCAL_LOAD_PICKUP或LOCAL_LOAD_DROPOFF。
- * 下发前要求：公共安全条件成立、载货状态等于required_hasrack、
- * 已停车时当前位置等于point。
- * 下发后等待“已停车 + taskResult为0 + 位置不变 + hasrack等于期望值”。
- *
- * RamData.hasrack只在顶升状态机确认动作成功后更新：取货为1、放货为0。
- * 失败时电机层保持动作前hasrack，并设置错误码和停车状态。
- *
- * 返回SUCCESS、PAUSED、BLOCKED、FAILED或STOPPED；A无货/B有货进入BLOCKED。
- */
+// 下发并等待一次取货或放货动作，确认完成返回1。
+// action只接受LOCAL_LOAD_PICKUP或LOCAL_LOAD_DROPOFF。
+// 下发前要求：公共安全条件成立、载货状态等于required_hasrack、
+// 已停车时当前位置等于point。
+// 下发后等待“已停车 + taskResult为0 + 位置不变 + hasrack等于期望值”。
+//
+// RamData.hasrack只在顶升状态机确认动作成功后更新：取货为1、放货为0。
+// 失败时电机层保持动作前hasrack，并设置错误码和停车状态。
+//
+// 返回SUCCESS、PAUSED、BLOCKED、FAILED或STOPPED；A无货/B有货进入BLOCKED。
 static LocalTaskExecResult ExecuteLoadAction(
     int step, const LocalTaskInput* task, const LocalTaskPoint* point,
     int action, int junction)
@@ -1810,8 +1771,8 @@ static LocalTaskExecResult ExecuteLoadAction(
     uint64_t dispatched_generation = 0;
     long long next_admission = 0;
 
-    /* 动作入口再次检查实际放货点，避免上层任务或恢复改点绕过数据库 location=1 约束。
-     * 仅限制放货；OUT 仍允许在配置的交接点卸货。 */
+    // 动作入口再次检查实际放货点，避免上层任务或恢复改点绕过数据库 location=1 约束。
+    // 仅限制放货；OUT 仍允许在配置的交接点卸货。
     if (action == LOCAL_LOAD_DROPOFF)
     {
         int drop_location = 0;
@@ -1830,7 +1791,7 @@ static LocalTaskExecResult ExecuteLoadAction(
         }
     }
 
-    (void)step; /* LOG_DISABLE构建中日志宏不会引用该参数。 */
+    (void)step; // LOG_DISABLE构建中日志宏不会引用该参数。
 
     if (phase_start < 0)
         return LOCAL_TASK_EXEC_FAILED;
@@ -1882,7 +1843,7 @@ static LocalTaskExecResult ExecuteLoadAction(
                           snapshot.position.z, point->x, point->y, point->z);
                 return LOCAL_TASK_EXEC_FAILED;
             }
-            /* 动作下发前热加载并复核货位；B被占用时绝不下发放货。 */
+            // 动作下发前热加载并复核货位；B被占用时绝不下发放货。
             int condition_result = TaskConditionReady(task, condition, NULL, NULL);
             if (condition_result == -2) {
                 if (++data_attempts >= 3) return LOCAL_TASK_EXEC_FAILED;
@@ -1899,11 +1860,9 @@ static LocalTaskExecResult ExecuteLoadAction(
                 return LOCAL_TASK_EXEC_BLOCKED;
             data_attempts = 0;
 
-            /*
-             * 在同一进程内原子复核并短时预占货位，封闭“复核通过到动作受理”
-             * 之间的状态更新窗口。动作接口返回后立即释放，后续状态提交仍由
-             * PositionDataUpdatePointBinding按期望旧状态和托盘号完成。
-             */
+            // 在同一进程内原子复核并短时预占货位，封闭“复核通过到动作受理”
+            // 之间的状态更新窗口。动作接口返回后立即释放，后续状态提交仍由
+            // PositionDataUpdatePointBinding按期望旧状态和托盘号完成。
             if (!PositionDataReservePointState((unsigned int)point->x,
                                                (unsigned int)point->y,
                                                (unsigned int)point->z,
@@ -1963,7 +1922,7 @@ static LocalTaskExecResult ExecuteLoadAction(
     return LOCAL_TASK_EXEC_STOPPED;
 }
 
-/* 执行单阶段MOVE；遇故障、暂停或转弯板扫码不一致时记录异常快照并直接失败退出。 */
+// 执行单阶段 MOVE；遇故障、暂停或转弯板扫码不一致时记录失败原因并直接失败退出。
 static LocalTaskExecResult ExecuteMovePhase(
     int step, const char* map_file, const LocalTaskPoint* target, int hasrack,
     const RecoveryPlanResult* initial_plan, LocalTaskExecutionContext* context)
@@ -1987,10 +1946,8 @@ static LocalTaskExecResult ExecuteMovePhase(
     return WaitForRecoverableResume(context, NULL);
 }
 
-/*
- * 执行单阶段取放货；货位条件阻塞或动作失败时记录异常快照并直接失败退出，
- * 不再挂起等待网页人工恢复。
- */
+// 执行单阶段取放货；货位条件不满足或动作失败时记录失败原因并直接失败退出，
+// 不再挂起等待网页人工恢复。
 static LocalTaskExecResult ExecuteLoadPhase(
     int step, const LocalTaskInput* task, const LocalTaskPoint* point,
     int action, int junction, LocalTaskExecutionContext* context)
@@ -2023,10 +1980,8 @@ static LocalTaskExecResult ExecuteLoadPhase(
     return WaitForRecoverableResume(context, NULL);
 }
 
-/*
- * 物理取放货确认完成后才条件提交货位state。提交失败不会回退物理动作，
- * 也不会转入人工恢复后重发动作，而是让当前任务失败并停止后续任务。
- */
+// 物理取放货确认完成后才条件提交货位state。提交失败不会回退物理动作，
+// 也不会转入人工恢复后重发动作，而是让当前任务失败并停止后续任务。
 static LocalTaskExecResult CommitPointState(
     const LocalTaskPoint* point, int expected_state, int new_state,
     const char* pallet_id, const char* action_name)
@@ -2060,7 +2015,7 @@ static LocalTaskExecResult CommitPointState(
     return LOCAL_TASK_EXEC_SUCCESS;
 }
 
-/* 按进程内四阶段状态机执行；任一阶段异常均立即返回失败，不再等待网页恢复。 */
+// 按进程内四阶段状态机执行；任一阶段异常均立即返回失败，不再等待网页恢复。
 static LocalTaskExecResult ExecuteLocalTask(
     const char* task_file, const char* map_file, LocalTaskList* task_list,
     LocalTaskPlan* plan, size_t task_index)
@@ -2171,12 +2126,10 @@ static LocalTaskExecResult ExecuteLocalTask(
            LOCAL_TASK_EXEC_SUCCESS : LOCAL_TASK_EXEC_STOPPED;
 }
 
-/*
- * 完整校验任务CSV，只规划或执行调用方指定的主任务，完成后交回SKU编排。
- * 指定任务必须已完成或是表中首条未完成任务，不能跳过残留待办执行后续任务。
- * 等待定位就绪后规划；连续非转弯板交接使用本进程电机确认位置。
- * 返回0表示指定任务已完成或仅规划成功；-1包括校验、执行失败和停止请求。
- */
+// 完整校验任务CSV，只规划或执行调用方指定的主任务，完成后交回SKU编排。
+// 指定任务必须已完成或是表中首条未完成任务，不能跳过残留待办执行后续任务。
+// 等待定位就绪后规划；连续非转弯板交接使用本进程电机确认位置。
+// 返回0表示指定任务已完成或仅规划成功；-1包括校验、执行失败和停止请求。
 int LocalTaskPlanner_RunTaskOnce(const char* task_file, const char* map_file,
                                  const char* parent_task_id)
 {
@@ -2279,7 +2232,7 @@ int LocalTaskPlanner_RunTaskOnce(const char* task_file, const char* map_file,
         LocalTaskPlanResult plan_result;
         int completed_dropoff_junction = 1;
 
-        /* 先持久化执行中，A/B条件阻塞期间始终保留该状态。 */
+        // 先持久化执行中，A/B条件阻塞期间始终保留该状态。
         if (!UpdateTaskStatus(task_file, &task_list, task_index,
                               LOCAL_TASK_STATUS_PENDING, LOCAL_TASK_STATUS_RUNNING))
         {
@@ -2385,11 +2338,9 @@ int LocalTaskPlanner_RunTaskOnce(const char* task_file, const char* map_file,
     return result;
 }
 
-/*
- * 请求线程停止等待和后续下发。
- * 该接口不发送急停，也不取消已经下发给电机的动作，
- * 正在执行的点段或顶升动作会继续运行到自然结束。
- */
+// 请求线程停止等待和后续下发。
+// 该接口不发送急停，也不取消已经下发给电机的动作，
+// 正在执行的点段或顶升动作会继续运行到自然结束。
 void LocalTaskPlanner_RequestStop(void)
 {
     g_local_task_stop_requested = 1;

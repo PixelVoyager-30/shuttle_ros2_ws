@@ -61,12 +61,12 @@ typedef struct {
     char code[PDS_CODE_LEN];
     int distance_x;
     int distance_y;
-    int state;                          /* 0 空，1 PES预约中，2 有货 */
-    int junction;                       /* 1 转弯板，0 普通点位 */
-    int location;                       /* 1 允许放货储位，0 非货位 */
-    int rssi;                           /* POSITION_DATA_RSSI_INVALID 表示未采集 */
-    char pallet_id[PDS_PALLET_ID_LEN];  /* 对应数据库 barcode；空串表示无绑定 */
-    int reserved;                       /* 动作受理/写库期间短时预占 */
+    int state;                          // 0 空，1 PES预约中，2 有货
+    int junction;                       // 1 转弯板，0 普通点位
+    int location;                       // 1 允许放货储位，0 非货位
+    int rssi;                           // POSITION_DATA_RSSI_INVALID 表示未采集
+    char pallet_id[PDS_PALLET_ID_LEN];  // 对应数据库 barcode；空串表示无绑定
+    int reserved;                       // 动作受理/写库期间短时预占
 } PointRec;
 
 typedef struct {
@@ -101,7 +101,7 @@ static int TextIsSafeCsvField(const char* text)
     return text && !strchr(text, ',') && !strchr(text, '\r') && !strchr(text, '\n');
 }
 
-/* 裁剪条码首尾空格/Tab，防止数据库定长填充空白导致出库匹配失败。 */
+// 裁剪条码首尾空格/Tab，防止数据库定长填充空白导致出库匹配失败。
 static int TrimBarcodeCopy(const char* src, char* dst, size_t dst_size)
 {
     const char* start;
@@ -234,7 +234,7 @@ static void StripUtf8Bom(char* line)
     }
 }
 
-/* 解析本地 CSV（兼容 5/6/7/8 列）到临时数组。 */
+// 解析本地 CSV（兼容 5/6/7/8 列）到临时数组。
 static PositionDataResult LoadCsvToArray(const char* file,
                                          PointRec** out_arr,
                                          int* out_count,
@@ -403,7 +403,7 @@ static PositionDataResult LoadCsvToArray(const char* file,
     return POSITION_DATA_OK;
 }
 
-/* 原子写出标准 8 列 CSV（调用方必须已持有 g_store_mutex）。 */
+// 原子写出标准 8 列 CSV（调用方必须已持有 g_store_mutex）。
 static int WriteCsvLocked(const char* file)
 {
     char tmp_file[320];
@@ -469,7 +469,7 @@ write_fail:
     return 0;
 }
 
-/* 合并旧 CSV 中的历史 RSSI 到新点位数组中。 */
+// 合并旧 CSV 中的历史 RSSI 到新点位数组中。
 static void MergeRssiFromCsvIntoArray(const char* file, PointRec* arr, int count)
 {
     PointRec* old_arr = NULL;
@@ -555,7 +555,7 @@ static MYSQL* OpenDbConnection(const PositionDataDbConfig* cfg)
     return conn;
 }
 
-/* 将本地提交的 state 与 barcode 同步写回 gb_resource_position（锁外调用）。 */
+// 将本地提交的 state 与 barcode 同步写回 gb_resource_position（锁外调用）。
 static int DbUpdatePointBinding(const PositionDataDbConfig* cfg,
                                 const char* code,
                                 int new_state,
@@ -1229,6 +1229,7 @@ int PositionDataUpdatePointState(unsigned int x, unsigned int y, unsigned int z,
         snprintf(code, sizeof(code), "%u/%u/%u", x, y, z) >= (int)sizeof(code))
         return 0;
 
+    // Step 1：加锁核对当前状态符合预期，并先设置短时预占防止并发改写。
     pthread_mutex_lock(&g_store_mutex);
     idx = g_inited ? FindPointInArray(g_points, g_point_count, code) : -1;
     if (idx < 0 || g_points[idx].reserved || g_points[idx].state != expected_state)
@@ -1242,12 +1243,14 @@ int PositionDataUpdatePointState(unsigned int x, unsigned int y, unsigned int z,
                     LocalTaskConfig_IsDbSyncWriteEnabled();
     pthread_mutex_unlock(&g_store_mutex);
 
+    // Step 2：若后续启用了数据库写回，在锁外先写库；失败则释放预占直接返回。
     if (need_db_write && !DbUpdatePointBinding(&db_cfg, code, new_state, ""))
     {
         PositionDataReleasePointStateReservation(x, y, z);
         return 0;
     }
 
+    // Step 3：更新内存状态并写回本地 CSV（先写临时文件再替换）；写盘失败则回滚内存。
     pthread_mutex_lock(&g_store_mutex);
     idx = g_inited ? FindPointInArray(g_points, g_point_count, code) : -1;
     if (idx < 0)
@@ -1296,7 +1299,7 @@ int PositionDataUpdatePointBinding(unsigned int x, unsigned int y, unsigned int 
         snprintf(code, sizeof(code), "%u/%u/%u", x, y, z) >= (int)sizeof(code))
         return 0;
 
-    /* Step 1：加锁校验旧状态/托盘号匹配并短时预占该点位。 */
+    // Step 1：加锁校验旧状态/托盘号匹配并短时预占该点位。
     pthread_mutex_lock(&g_store_mutex);
     idx = g_inited ? FindPointInArray(g_points, g_point_count, code) : -1;
     if (idx < 0 || g_points[idx].reserved ||
@@ -1313,15 +1316,15 @@ int PositionDataUpdatePointBinding(unsigned int x, unsigned int y, unsigned int 
                     LocalTaskConfig_IsDbSyncWriteEnabled();
     pthread_mutex_unlock(&g_store_mutex);
 
-    /* Step 2：若开启数据库双向同步，锁外先写回 MySQL；失败则不改本地 CSV，
-     * 由上层进入 COMMIT 阶段补交，避免 DB 与 CSV 分叉且绝不重复机械动作。 */
+    // Step 2：若开启数据库双向同步，锁外先写回 MySQL；失败则不改本地 CSV，
+    // 由上层进入 COMMIT 阶段补交，避免 DB 与 CSV 分叉且绝不重复机械动作。
     if (need_db_write && !DbUpdatePointBinding(&db_cfg, code, new_state, new_pallet_id))
     {
         PositionDataReleasePointStateReservation(x, y, z);
         return 0;
     }
 
-    /* Step 3：提交内存并原子写回本地 7 列 CSV。 */
+    // Step 3：提交内存并原子写回本地 7 列 CSV。
     pthread_mutex_lock(&g_store_mutex);
     idx = g_inited ? FindPointInArray(g_points, g_point_count, code) : -1;
     if (idx < 0)
@@ -1425,7 +1428,7 @@ PositionDataResult PositionDataReloadStatesDetailed(void)
             LOG_ERROR("[position_store] 热加载检测到点位拓扑变化，保留原表");
             return POSITION_DATA_TOPOLOGY_CHANGED;
         }
-        /* 本地任务热加载只吸收 state 和托盘绑定；内存已采 RSSI 继续保留。 */
+        // 本地任务热加载只吸收 state 和托盘绑定；内存已采 RSSI 继续保留。
         if (g_points[i].rssi != POSITION_DATA_RSSI_INVALID)
             new_points[nidx].rssi = g_points[i].rssi;
     }

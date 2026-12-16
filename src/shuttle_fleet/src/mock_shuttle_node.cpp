@@ -76,6 +76,7 @@ public:
     cur_y_ = start_y_;
     last_step_time_ = std::chrono::steady_clock::now();
 
+    // 根据 feed_local_udp_ 决定工作模式：true 模拟本车底盘发 UDP 5002，false 模拟他车发 ROS 2 话题
     if (feed_local_udp_) {
       init_udp_sender();
     } else {
@@ -140,6 +141,7 @@ private:
     RCLCPP_INFO(this->get_logger(), "mock 车辆 %u 发布到 %s", board_id_, topic.c_str());
   }
 
+  // 按固定步进间隔向终点移动一格（先沿 X 再沿 Y），到达终点后自动掉头往返
   void advance_position() {
     const auto now = std::chrono::steady_clock::now();
     double elapsed = std::chrono::duration<double>(now - last_step_time_).count();
@@ -149,7 +151,7 @@ private:
     last_step_time_ = now;
 
     if (cur_x_ == end_x_ && cur_y_ == end_y_) {
-      /* 到达终点后自动折返，便于持续观察双向移动 */
+      // 到达终点后自动折返，便于持续观察双向移动
       std::swap(start_x_, end_x_);
       std::swap(start_y_, end_y_);
     }
@@ -172,7 +174,7 @@ private:
   }
 
   void on_timer() {
-    /* 支持运行中通过 ros2 param set 动态切层或改任务来源 */
+    // 1. 定时读取参数，支持运行中通过 ros2 param set 动态切层或改任务来源
     uint8_t param_layer = static_cast<uint8_t>(this->get_parameter("layer").as_int());
     task_source_ = static_cast<uint8_t>(this->get_parameter("task_source").as_int());
     battery_pct_ = static_cast<uint8_t>(this->get_parameter("battery_pct").as_int());
@@ -184,6 +186,7 @@ private:
       }
     }
 
+    // 2. 推进模拟坐标，并按当前模式发送 36B 本机 UDP 包或发布 ROS 2 ShuttleState 消息
     advance_position();
 
     const bool has_traj = (start_x_ != end_x_ || start_y_ != end_y_);

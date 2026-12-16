@@ -351,7 +351,7 @@ unsigned char Anti_Run(float run_s_commd,float CANRun,float ChangeDistance)
 		return 0;
 	}
         
-	/* 雷达盲区，7000至150之间不作判断直接跑 */
+	// 雷达盲区，7000至150之间不作判断直接跑
     if(avoid_obstacle.dist_mm >= 4200) 	
     {
         avoid_obstacle.contine_run_time = 0;
