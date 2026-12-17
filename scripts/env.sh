@@ -24,7 +24,7 @@ if [ -f "${SHUTTLE_ROS2_WS}/install/setup.bash" ]; then
     # shellcheck disable=SC1090
     source "${SHUTTLE_ROS2_WS}/install/setup.bash"
 else
-    echo "[env.sh] 错误: 未找到 ${SHUTTLE_ROS2_WS}/install/setup.bash，请先在 ${SHUTTLE_ROS2_WS} 执行 colcon build" >&2
+    echo "[env.sh] 错误: 未找到 ${SHUTTLE_ROS2_WS}/install/setup.bash,请先在 ${SHUTTLE_ROS2_WS} 执行 colcon build" >&2
     return 1 2>/dev/null || exit 1
 fi
 

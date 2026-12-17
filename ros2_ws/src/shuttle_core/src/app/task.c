@@ -304,7 +304,7 @@ void Task_Run(void)
         // 当前纯本地模式暂不组装 PES 上报帧，后续兼容 PES 时恢复：
         // Updata_To_Rcs_Data(&main_to_rcs_data);
 
-        //向本机 ROS 2 多车节点上报当前位置/轨迹/状态/电量（约 10Hz，非阻塞）
+        // 向本机 ROS 2 多车节点上报当前位置/轨迹/状态/电量（约 10Hz，非阻塞）
         Fleet_Reporter_Publish();
 
 

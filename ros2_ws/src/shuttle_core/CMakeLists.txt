@@ -131,7 +131,10 @@ target_include_directories(param_set PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/src/common
 )
 
+# 仅编译 Python ctypes 所需的配置读写接口，并在链接期强制拦截未定义符号
+target_compile_definitions(param_set PRIVATE PARAM_SET_SHARED_LIB)
 target_link_libraries(param_set PRIVATE pthread m)
+set_target_properties(param_set PROPERTIES LINK_FLAGS "-Wl,--no-undefined")
 
 # ---------- 安装规则（契合源码与部署产物分离） ----------
 install(TARGETS linux_shuttle

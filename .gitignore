@@ -2,10 +2,7 @@
 ros2_ws/build/
 ros2_ws/install/
 ros2_ws/log/
-build/
-install/
-log/
-
+ 
 # Runtime writable directory (per-shuttle config, CSV tables, logs, PID file)
 runtime/*
 !runtime/README.md

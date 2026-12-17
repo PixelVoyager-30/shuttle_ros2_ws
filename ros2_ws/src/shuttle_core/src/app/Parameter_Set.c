@@ -1146,6 +1146,9 @@ int Load_Config(void)
 }
 
 
+// libparam_set.so 仅向 Python ctypes 暴露 JSON 读写接口；
+// 下方 Process_FlashInfo_Changes() 依赖主控的 app_show_data / scan_data / Set_Web_Show_Data，仅编入 linux_shuttle。
+#ifndef PARAM_SET_SHARED_LIB
 /**
  * @brief 处理 FlashInfo 参数修改
  * @details 检查 show_data[251] 的值，根据参数类型从 config.json 重新加载对应参数
@@ -1566,3 +1569,4 @@ void Process_FlashInfo_Changes(void)
     // 关键修复：处理完成后清除标志位，防止循环重载
     RamData.web_para_change = 0;
 }
+#endif // PARAM_SET_SHARED_LIB

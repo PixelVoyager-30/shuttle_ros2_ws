@@ -71,7 +71,8 @@ try:
                 param_set_lib = ctypes.CDLL(lib_path)
                 logger.info(f"成功加载 Parameter_Set 库: {lib_path}")
                 break
-        except OSError:
+        except OSError as err:
+            logger.warning(f"尝试加载 Parameter_Set 库失败 ({lib_path}): {err}")
             continue
 
     if param_set_lib:

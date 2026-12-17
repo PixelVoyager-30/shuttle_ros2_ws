@@ -45,8 +45,8 @@ sudo apt install -y python3-colcon-common-extensions ros-foxy-rmw-cyclonedds-cpp
 
 ```bash
 cd ros2_ws
-source /opt/ros/foxy/setup.bash
-colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
+# 最终删源码部署，不要加 --symlink-install
+colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
 cd ..
 chmod +x scripts/*.sh
 ```
@@ -62,9 +62,11 @@ ros2 interface show shuttle_msgs/msg/ShuttleState
 
 ---
 
-## 2. 单机无硬件快速联调（同层互订 / 异层屏蔽 / 双色轨迹 / 动态换层）
+## 2. 联调测试（无硬件仿真 & 真车混跑）
 
-以下各终端均在 **`shuttle_ros2/`** 项目根目录执行：
+以下各终端均在 **`shuttle_ros2/`** 项目根目录执行。
+
+### 2.1 单机无硬件快速联调（同层互订 / 异层屏蔽 / 双色轨迹 / 动态换层）
 
 ```bash
 # 终端 1：启动 fleet_node + Web（关闭真车 linux_shuttle）
@@ -73,13 +75,13 @@ ros2 interface show shuttle_msgs/msg/ShuttleState
 # 终端 2：模拟本车 #3（经 UDP 5002 替代 linux_shuttle，1 层 PES 蓝色轨迹）
 source scripts/env.sh
 ros2 run shuttle_fleet mock_shuttle_node --ros-args -r __node:=mock_self \
-  -p board_id:=3 -p layer:=1 -p start_x:=1 -p start_y:=1 -p end_x:=1 -p end_y:=8 \
+  -p board_id:=3 -p layer:=1 -p start_x:=2 -p start_y:=1 -p end_x:=2 -p end_y:=8 \
   -p task_source:=1 -p battery_pct:=88 -p feed_local_udp:=true
 
 # 终端 3：模拟同层他车 #101（1 层，车端自主橙色轨迹）
 source scripts/env.sh
 ros2 run shuttle_fleet mock_shuttle_node --ros-args -r __node:=mock_101 \
-  -p board_id:=101 -p layer:=1 -p start_x:=3 -p start_y:=2 -p end_x:=3 -p end_y:=7 \
+  -p board_id:=101 -p layer:=1 -p start_x:=4 -p start_y:=2 -p end_x:=4 -p end_y:=7 \
   -p task_source:=2 -p battery_pct:=64
 
 # 终端 4：模拟异层他车 #102（2 层，应被 1 层本车屏蔽）
@@ -89,7 +91,7 @@ ros2 run shuttle_fleet mock_shuttle_node --ros-args -r __node:=mock_102 \
   -p task_source:=1 -p battery_pct:=92
 ```
 
-访问 `http://<工控机IP>:8000` → 切到 **热力地图** 标签页，可看到 1 层的本车 `#3`（蓝线）与他车 `#101`（橙线），2 层的 `#102` 被屏蔽。
+访问 `http://<工控机IP>:8000` → 切到 **库位地图** 标签页，可看到 1 层的本车 `#3`（蓝线）与他车 `#101`（橙线），2 层的 `#102` 被屏蔽。
 
 测试动态换层（需先 `source scripts/env.sh` 保持同一 `ROS_DOMAIN_ID`）：
 
@@ -99,6 +101,31 @@ ros2 param set /mock_self layer 2
 ```
 
 网页会自动切换到第 2 层，转为显示 `#102` 并屏蔽 `#101`。
+
+### 2.2 1 台真车 + 虚拟他车混跑（单真车验证多车可视化）
+
+手头只有 1 台实车时，可保持真车正常运行，再额外拉起 1～2 台虚拟他车发布同层话题，在真车网页同屏查看真车实跑与虚拟他车轨迹（**切勿给虚拟他车传 `feed_local_udp:=true`**，且 **`board_id` 不能与真车 `runtime/config/config.json` 中的 `board_id` 相同**）：
+
+```bash
+# 1. 真车正常启动（拉起双相机 + linux_shuttle + fleet_node + Web）
+./scripts/start_ros2.sh
+
+# 2. 新开终端：拉起 1 台同层虚拟他车 #101（沿 X4 转弯主道往返，自主橙色虚线）
+source scripts/env.sh
+ros2 run shuttle_fleet mock_shuttle_node --ros-args -r __node:=mock_101 \
+  -p board_id:=101 -p layer:=1 -p start_x:=4 -p start_y:=2 -p end_x:=4 -p end_y:=9 \
+  -p task_source:=2 -p battery_pct:=86
+
+# 3. （可选）再开终端：拉起 1 台异层虚拟他车 #102（2 层，用于确认真车在 1 层时自动屏蔽）
+source scripts/env.sh
+ros2 run shuttle_fleet mock_shuttle_node --ros-args -r __node:=mock_102 \
+  -p board_id:=102 -p layer:=2 -p start_x:=2 -p start_y:=1 -p end_x:=2 -p end_y:=6 \
+  -p task_source:=1 -p battery_pct:=92
+```
+
+- 打开 `http://<真车IP>:8000` → 切到 **库位地图**，即可同时看到**真车实时位置/轨迹**与**虚拟他车 `#101`**。
+- 若在另一台同局域网 Ubuntu/3588 设备上运行虚拟他车，确保 `ROS_DOMAIN_ID` 一致即可跨机验证 Wi-Fi 多机通信。
+- 结束模拟时直接在虚拟车终端按 `Ctrl+C`，约 3 秒后虚拟车自动从地图消失，不影响真车继续运行。
 
 ---
 
