@@ -750,46 +750,443 @@ html {
     color: #ff7b7b;
 }
 
-/* 按层信号热力地图：仅为实际点位创建网格元素。 */
-.heatmap-panel { margin: 18px; padding: 18px; background: #f5f6f8; border-radius: 6px; color: #222; }
-.heatmap-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.heatmap-toolbar h3 { margin: 0 12px 0 0; }
-.heatmap-toolbar select, .heatmap-toolbar button { min-height: 32px; padding: 4px 12px; }
-.heatmap-colorbar { display: inline-block; width: 100px; height: 16px; background: linear-gradient(to right, hsl(0,76%,44%), hsl(60,76%,44%), hsl(120,76%,44%)); }
-.heatmap-gray-key { color: #666; }
-.heatmap-meta { margin-top: 10px; font-size: 14px; }
-.heatmap-note { margin-top: 12px; color: #555; font-size: 13px; line-height: 1.6; }
-.heatmap-status { min-height: 22px; padding: 8px 0; font-size: 14px; }
-.heatmap-error { color: #b30000; }
-.heatmap-scroll { overflow: auto; max-height: 65vh; padding: 6px; border: 1px solid #ccd0d5; background: #e6e8ec; }
-.heatmap-grid { display: grid; gap: 5px; width: max-content; grid-auto-rows: 60px; }
-.heatmap-cell { position: relative; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: center; border: 3px solid transparent; border-radius: 3px; padding-top: 10px; background: #aab0b8; color: #222; font-size: 13px; }
-.heatmap-code { font-family: Consolas, monospace; margin-bottom: 5px; }
-.heatmap-value { font-weight: bold; }
-.heatmap-missing { background: #b8bec6; color: #454a51; }
-.heatmap-cell.position-state-occupied { border-color: #dc2626; }
-.heatmap-cell[data-state-label]::before { content: attr(data-state-label); position: absolute; top: 0; left: 0; padding: 0 2px; border-radius: 2px; background: #b91c1c; color: #fff; font-size: 9px; line-height: 12px; font-weight: bold; }
-.heatmap-cell.is-vehicle { border-color: #1d4ed8; box-shadow: inset 0 0 0 2px #2563eb; }
-.heatmap-cell.position-state-occupied.is-vehicle { border-color: #dc2626; }
-.heatmap-cell.is-vehicle::after { content: "车"; position: absolute; top: 0; right: 0; padding: 0 3px; border-radius: 2px; background: #1d4ed8; color: #fff; font-size: 9px; line-height: 12px; font-weight: bold; }
+/* ==================== 库位与多车监控地图（现代工业浅色主题） ==================== */
+.heatmap-panel {
+    margin: 14px 18px 20px;
+    padding: 18px 20px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06);
+    color: #0f172a;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+}
 
-/* ==================== ROS 2 同层多车与双色轨迹叠加层 ==================== */
-.fleet-follow-toggle { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; cursor: pointer; user-select: none; }
-.fleet-legend-item { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: #1f2937; }
-.fleet-line-swatch { display: inline-block; width: 22px; height: 4px; border-radius: 2px; vertical-align: middle; }
-.fleet-line-swatch.swatch-pes { background: #2563eb; }
-.fleet-line-swatch.swatch-self { background: #f97316; }
+/* 顶部标题、控制栏与图例 */
+.map-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 18px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid #f1f5f9;
+}
 
-.fleet-meta { margin-top: 8px; padding: 6px 10px; border-radius: 4px; background: #e8eef7; color: #1e3a8a; font-size: 13px; }
-.fleet-meta.is-offline { background: #fef3c7; color: #92400e; }
+.map-header-left {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 18px;
+}
 
-.fleet-cards { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.fleet-card { min-width: 220px; padding: 8px 10px; border-radius: 5px; border: 1px solid #cbd5e1; border-left: 4px solid #7c3aed; background: #ffffff; font-size: 12px; line-height: 1.5; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
-.fleet-card.is-self { border-left-color: #1d4ed8; background: #eff6ff; }
-.fleet-card.has-error { border-color: #ef4444; background: #fef2f2; }
-.fleet-card-head { display: flex; justify-content: space-between; align-items: center; font-weight: bold; margin-bottom: 3px; color: #111827; }
-.fleet-card-badges { display: inline-flex; gap: 4px; align-items: center; }
-.fleet-badge { display: inline-block; padding: 1px 5px; border-radius: 3px; font-size: 11px; font-weight: bold; color: #fff; background: #64748b; }
+.map-title-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.map-title-group h3 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    color: #0f172a;
+}
+
+.map-subtitle-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.map-controls {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.map-control-label {
+    font-size: 13px;
+    font-weight: 500;
+    color: #475569;
+}
+
+.map-select {
+    min-width: 92px;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 13px;
+    font-weight: 500;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.map-select:focus {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.map-btn {
+    height: 32px;
+    padding: 0 14px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    background: #f8fafc;
+    color: #1e293b;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.map-btn:hover {
+    background: #eff6ff;
+    border-color: #93c5fd;
+    color: #1d4ed8;
+}
+
+.map-btn:active {
+    background: #dbeafe;
+}
+
+.fleet-follow-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid #e2e8f0;
+    border-radius: 7px;
+    background: #f8fafc;
+    color: #334155;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.fleet-follow-toggle:hover {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+}
+
+.fleet-follow-toggle input {
+    margin: 0;
+    accent-color: #2563eb;
+    cursor: pointer;
+}
+
+/* 图例胶囊组 */
+.map-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+}
+
+.map-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: #475569;
+    white-space: nowrap;
+}
+
+.map-legend-divider {
+    width: 1px;
+    height: 14px;
+    background: #cbd5e1;
+}
+
+.legend-cell-chip {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    box-sizing: border-box;
+}
+
+.legend-cell-chip.chip-free {
+    background: #ffffff;
+    border: 1.5px solid #cbd5e1;
+}
+
+.legend-cell-chip.chip-occupied {
+    background: #ffedd5;
+    border: 1.5px solid #ea580c;
+}
+
+.legend-cell-chip.chip-aisle {
+    background: #e2e8f0;
+    border: 1.5px solid #94a3b8;
+}
+
+.legend-cell-chip.chip-nonloc {
+    background: repeating-linear-gradient(
+        -45deg,
+        #f1f5f9,
+        #f1f5f9 3px,
+        #e2e8f0 3px,
+        #e2e8f0 6px
+    );
+    border: 1px dashed #94a3b8;
+}
+
+.legend-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+}
+
+.legend-dot.dot-self {
+    background: #1d4ed8;
+    box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.22);
+}
+
+.legend-dot.dot-peer {
+    background: #7c3aed;
+    box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.22);
+}
+
+.fleet-line-swatch {
+    display: inline-block;
+    width: 20px;
+    height: 3.5px;
+    border-radius: 2px;
+    vertical-align: middle;
+}
+
+.fleet-line-swatch.swatch-pes {
+    background: #2563eb;
+}
+
+.fleet-line-swatch.swatch-self {
+    background: repeating-linear-gradient(
+        to right,
+        #f97316 0,
+        #f97316 6px,
+        transparent 6px,
+        transparent 9px
+    );
+}
+
+/* 第二排：库存 KPI 胶囊 + ROS 2 同步状态条 */
+.map-summary-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    margin-top: 12px;
+}
+
+.map-kpi-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.map-kpi-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.map-kpi-chip strong {
+    font-size: 13px;
+    font-weight: 700;
+    color: #0f172a;
+    font-variant-numeric: tabular-nums;
+}
+
+.map-kpi-chip.kpi-occupied {
+    background: #fff7ed;
+    border-color: #fed7aa;
+    color: #9a3412;
+}
+
+.map-kpi-chip.kpi-occupied strong {
+    color: #ea580c;
+}
+
+.map-kpi-chip.kpi-free {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+    color: #166534;
+}
+
+.map-kpi-chip.kpi-free strong {
+    color: #16a34a;
+}
+
+.map-kpi-chip.kpi-fleet {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+    color: #1e40af;
+}
+
+.map-kpi-chip.kpi-fleet strong {
+    color: #1d4ed8;
+}
+
+.map-kpi-chip.kpi-time {
+    background: transparent;
+    border-color: transparent;
+    color: #94a3b8;
+    padding-left: 4px;
+}
+
+.map-sync-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.fleet-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #065f46;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.fleet-meta .sync-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+    flex-shrink: 0;
+}
+
+.fleet-meta.is-offline {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #92400e;
+}
+
+.fleet-meta.is-offline .sync-dot {
+    background: #f59e0b;
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22);
+}
+
+.map-pos-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    color: #334155;
+    font-size: 12px;
+    font-weight: 500;
+    font-family: Consolas, "Courier New", monospace;
+}
+
+/* 同层在线车辆状态卡片 */
+.fleet-cards {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.fleet-cards:empty {
+    display: none;
+}
+
+.fleet-card {
+    min-width: 245px;
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1px solid #e2e8f0;
+    border-left: 4px solid #7c3aed;
+    background: #ffffff;
+    font-size: 12px;
+    line-height: 1.55;
+    color: #334155;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+}
+
+.fleet-card.is-self {
+    border-left-color: #1d4ed8;
+    background: linear-gradient(135deg, #f8fbff 0%, #eff6ff 100%);
+}
+
+.fleet-card.has-error {
+    border-color: #fca5a5;
+    border-left-color: #dc2626;
+    background: #fef2f2;
+}
+
+.fleet-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    margin-bottom: 5px;
+    color: #0f172a;
+}
+
+.fleet-card-badges {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+}
+
+.fleet-card-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.fleet-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #ffffff;
+    background: #64748b;
+}
+
 .fleet-badge.badge-self-car { background: #1d4ed8; }
 .fleet-badge.badge-peer-car { background: #7c3aed; }
 .fleet-badge.badge-pes { background: #2563eb; }
@@ -797,22 +1194,346 @@ html {
 .fleet-badge.badge-state-ready { background: #16a34a; }
 .fleet-badge.badge-state-busy { background: #2563eb; }
 .fleet-badge.badge-state-charging { background: #0891b2; }
-.fleet-badge.badge-state-control { background: #6b7280; }
+.fleet-badge.badge-state-control { background: #64748b; }
 .fleet-badge.badge-state-error { background: #dc2626; }
-.fleet-battery-low { color: #dc2626; font-weight: bold; }
 
-.heatmap-stage { position: relative; width: max-content; }
-.heatmap-grid { position: relative; z-index: 1; }
-.fleet-overlay { position: absolute; top: 0; left: 0; z-index: 5; pointer-events: none; overflow: visible; }
+.fleet-rack-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    background: #f1f5f9;
+    color: #475569;
+}
 
-.heatmap-cell { min-width: 84px; padding: 12px 4px 4px; }
-.heatmap-cell.is-peer-vehicle { border-color: #7c3aed; box-shadow: inset 0 0 0 2px #9333ea; }
-.heatmap-cell.position-state-occupied.is-peer-vehicle { border-color: #dc2626; }
-.heatmap-cell.is-vehicle-error { border-color: #dc2626 !important; box-shadow: inset 0 0 0 2px #ef4444 !important; }
-.heatmap-cell.is-fleet-managed::after { content: none; }
+.fleet-rack-chip.has-rack {
+    background: #ffedd5;
+    color: #c2410c;
+}
 
-.cell-vehicle-stack { position: absolute; top: 1px; right: 1px; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; z-index: 3; pointer-events: none; }
-.cell-vehicle-tag { padding: 0 4px; border-radius: 2px; font-size: 10px; line-height: 14px; font-weight: bold; color: #fff; white-space: nowrap; box-shadow: 0 1px 2px rgba(0,0,0,0.28); }
+.fleet-battery-pill {
+    font-size: 11px;
+    font-weight: 600;
+    color: #475569;
+    font-variant-numeric: tabular-nums;
+}
+
+.fleet-battery-pill.is-muted {
+    color: #94a3b8;
+    font-weight: 500;
+}
+
+.fleet-battery-pill.is-low {
+    color: #dc2626;
+}
+
+/* 轻量状态提示（无提示时自动折叠不占位） */
+.heatmap-status {
+    font-size: 12px;
+    color: #64748b;
+    padding: 6px 2px 0;
+}
+
+.heatmap-status:empty {
+    display: none;
+}
+
+.heatmap-error {
+    color: #dc2626;
+    font-weight: 600;
+}
+
+/* 仓库库位地图主画布 */
+.heatmap-scroll {
+    margin-top: 12px;
+    overflow: auto;
+    max-height: 68vh;
+    padding: 16px 18px 18px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    background: #f1f5f9;
+    box-shadow: inset 0 2px 6px rgba(15, 23, 42, 0.05);
+}
+
+.heatmap-stage {
+    position: relative;
+    width: max-content;
+}
+
+.heatmap-grid {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    gap: 7px;
+    width: max-content;
+    align-items: stretch;
+}
+
+.fleet-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 5;
+    pointer-events: none;
+    overflow: visible;
+}
+
+/* 坐标轴标尺 (X1..X5 / Y1..Y13) */
+.map-axis-corner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 700;
+    color: #94a3b8;
+    letter-spacing: 0.4px;
+    user-select: none;
+}
+
+.map-axis-col,
+.map-axis-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 11px;
+    font-weight: 700;
+    color: #64748b;
+    user-select: none;
+}
+
+.map-axis-row.is-aisle-row {
+    color: #334155;
+    background: #e2e8f0;
+    border-radius: 6px;
+}
+
+/* 基础格点卡片（默认：空货位） */
+.heatmap-cell {
+    position: relative;
+    box-sizing: border-box;
+    min-width: 86px;
+    height: 62px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 3px;
+    padding: 12px 5px 5px;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #1e293b;
+    font-size: 12px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    transition: border-color 0.14s ease, box-shadow 0.14s ease, transform 0.14s ease;
+}
+
+.heatmap-cell:hover {
+    border-color: #64748b;
+    box-shadow: 0 3px 8px rgba(15, 23, 42, 0.10);
+    z-index: 2;
+}
+
+.heatmap-code {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #1e293b;
+}
+
+.heatmap-sub {
+    max-width: 100%;
+    padding: 0 3px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: #94a3b8;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 转弯板 / 主巷道 (junction == 1)：底部放坐标，中间留出专属轨迹走廊 */
+.heatmap-cell.cell-aisle {
+    justify-content: flex-end;
+    padding: 4px 5px 5px;
+    background: linear-gradient(
+        180deg,
+        #e8eef5 0%,
+        #e8eef5 47%,
+        #cbd5e1 48%,
+        #cbd5e1 52%,
+        #e8eef5 53%,
+        #e8eef5 100%
+    );
+    border-color: #cbd5e1;
+    box-shadow: none;
+}
+
+.heatmap-cell.cell-aisle .heatmap-code {
+    padding: 0 5px;
+    border-radius: 3px;
+    background: rgba(232, 238, 245, 0.92);
+    color: #475569;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.heatmap-cell.cell-aisle .heatmap-sub {
+    font-size: 10px;
+    font-weight: 500;
+    color: #64748b;
+    background: rgba(232, 238, 245, 0.9);
+    border-radius: 3px;
+}
+
+/* 非货位 / 禁放点 (location == 0 && junction == 0) */
+.heatmap-cell.cell-nonloc {
+    background: repeating-linear-gradient(
+        -45deg,
+        #f8fafc,
+        #f8fafc 6px,
+        #edf2f7 6px,
+        #edf2f7 12px
+    );
+    border: 1.5px dashed #cbd5e1;
+    box-shadow: none;
+}
+
+.heatmap-cell.cell-nonloc .heatmap-code {
+    color: #64748b;
+    font-weight: 600;
+}
+
+.heatmap-cell.cell-nonloc .heatmap-sub {
+    font-size: 10px;
+    font-weight: 500;
+    color: #94a3b8;
+}
+
+/* 有货储位 (state == 2) */
+.heatmap-cell.position-state-occupied {
+    background: linear-gradient(180deg, #fff7ed 0%, #ffedd5 100%);
+    border: 2px solid #ea580c;
+    box-shadow: 0 2px 6px rgba(234, 88, 12, 0.14);
+}
+
+.heatmap-cell.position-state-occupied .heatmap-code {
+    color: #9a3412;
+}
+
+.heatmap-cell.position-state-occupied .heatmap-sub {
+    color: #c2410c;
+    font-family: Consolas, "Courier New", monospace;
+}
+
+/* PES 预约中 (state == 1) */
+.heatmap-cell.position-state-reserved {
+    background: #eff6ff;
+    border: 2px dashed #3b82f6;
+}
+
+.heatmap-cell.position-state-reserved .heatmap-code {
+    color: #1d4ed8;
+}
+
+.heatmap-cell.position-state-reserved .heatmap-sub {
+    color: #2563eb;
+}
+
+/* 临时合成网格兜底 */
+.heatmap-cell.cell-synthetic {
+    background: #f8fafc;
+    border-style: dotted;
+    border-color: #cbd5e1;
+}
+
+/* 左上角状态小胶囊（有货 / 预约） */
+.heatmap-cell[data-state-label]::before {
+    content: attr(data-state-label);
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: #ea580c;
+    color: #ffffff;
+    font-size: 9px;
+    line-height: 14px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+}
+
+.heatmap-cell.position-state-reserved[data-state-label]::before {
+    background: #2563eb;
+}
+
+/* 车辆所在格子高亮边框 */
+.heatmap-cell.is-vehicle {
+    border-color: #1d4ed8;
+    box-shadow: 0 0 0 2.5px rgba(37, 99, 235, 0.30), 0 3px 10px rgba(29, 78, 216, 0.18);
+    z-index: 3;
+}
+
+.heatmap-cell.is-peer-vehicle {
+    border-color: #7c3aed;
+    box-shadow: 0 0 0 2.5px rgba(124, 58, 237, 0.28), 0 3px 10px rgba(124, 58, 237, 0.16);
+    z-index: 3;
+}
+
+.heatmap-cell.is-vehicle-error {
+    border-color: #dc2626 !important;
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.32) !important;
+    z-index: 4;
+}
+
+/* ROS 2 离线回退单车标记 */
+.heatmap-cell.is-vehicle::after {
+    content: "本车";
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: #1d4ed8;
+    color: #ffffff;
+    font-size: 9px;
+    line-height: 14px;
+    font-weight: 700;
+}
+
+.heatmap-cell.is-fleet-managed::after {
+    content: none;
+}
+
+/* 车辆角标叠放容器 */
+.cell-vehicle-stack {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    z-index: 4;
+    pointer-events: none;
+}
+
+.cell-vehicle-tag {
+    padding: 0 5px;
+    border-radius: 4px;
+    font-size: 10px;
+    line-height: 15px;
+    font-weight: 700;
+    color: #ffffff;
+    white-space: nowrap;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28);
+}
+
 .cell-vehicle-tag.tag-self { background: #1d4ed8; }
 .cell-vehicle-tag.tag-peer { background: #7c3aed; }
 .cell-vehicle-tag.tag-error { background: #dc2626; }

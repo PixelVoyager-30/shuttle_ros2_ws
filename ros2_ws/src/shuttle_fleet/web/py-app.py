@@ -265,6 +265,7 @@ def load_position_heatmap(layer=None):
                     "distance_x": int(row['distance_x']),
                     "distance_y": int(row['distance_y']),
                     "state": int(row['state']),
+                    "junction": int(row['junction']),
                     "rssi": None if rssi == -999 else rssi,
                 }
                 if has_pallet_col:

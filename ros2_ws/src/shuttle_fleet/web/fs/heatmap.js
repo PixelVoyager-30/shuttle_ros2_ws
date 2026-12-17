@@ -1,9 +1,9 @@
-// 本车最近成功信号记录 + ROS 2 同层多车与双色轨迹叠加层，按层显示；不向车辆下发运动命令。
+// 库位状态地图 + ROS 2 同层多车与双色轨迹叠加层（只读展示，不向车辆下发运动命令）
 window.ShuttleHeatmap = (function () {
     'use strict';
 
     var SVG_NS = 'http://www.w3.org/2000/svg';
-    var HEATMAP_POLL_MS = 1000;
+    var MAP_POLL_MS = 1000;
     var FLEET_POLL_MS = 400;
 
     var TASK_SOURCE_PES = 1;
@@ -18,25 +18,24 @@ window.ShuttleHeatmap = (function () {
     var overlay = document.getElementById('fleetOverlay');
     var statusEl = document.getElementById('heatmapStatus');
     var metaEl = document.getElementById('heatmapMeta');
-    var legendEl = document.getElementById('heatmapLegend');
     var positionEl = document.getElementById('heatmapPosition');
-    var configStateEl = document.getElementById('heatmapConfigState');
     var fleetMetaEl = document.getElementById('fleetMeta');
     var fleetCardsEl = document.getElementById('fleetCards');
 
     var active = false;
     var followSelfLayer = followCheckbox ? !!followCheckbox.checked : true;
-    var heatmapTimer = null;
+    var mapTimer = null;
     var fleetTimer = null;
-    var heatmapRequest = null;
+    var mapRequest = null;
     var fleetRequest = null;
-    var heatmapRequestId = 0;
+    var mapRequestId = 0;
     var fleetRequestId = 0;
 
     var selectedLayer = null;
     var knownLayers = [];
-    var lastHeatmapData = null;
+    var lastMapData = null;
     var lastRenderKey = null;
+    var lastLayerStats = null;
     var fleetData = null;
     var tcpVehicle = null;          // 来自 TCP 5000 show_data[100..102] 的本车兜底点位
     var cells = Object.create(null); // key: "x/y/z" -> DOM element
@@ -48,6 +47,16 @@ window.ShuttleHeatmap = (function () {
             .replace(/</g, '&lt;')
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;');
+    }
+
+    function formatShortTime(unixSeconds) {
+        if (!unixSeconds) return '';
+        var d = new Date(unixSeconds * 1000);
+        if (isNaN(d.getTime())) return '';
+        var hh = String(d.getHours()).padStart(2, '0');
+        var mm = String(d.getMinutes()).padStart(2, '0');
+        var ss = String(d.getSeconds()).padStart(2, '0');
+        return hh + ':' + mm + ':' + ss;
     }
 
     function setStatus(message, error) {
@@ -67,13 +76,13 @@ window.ShuttleHeatmap = (function () {
         }
     }
 
-    // 确定当前页面要展示的楼层：优先用户选层，其次 CSV 当前层、ROS 2 活跃层或本车 TCP 坐标层
+    // 确定当前页面展示楼层：优先用户选层，其次 CSV 当前层、ROS 2 活跃层或本车 TCP 坐标层
     function getDisplayLayer() {
         if (selectedLayer !== null && selectedLayer !== undefined && !isNaN(selectedLayer)) {
             return selectedLayer;
         }
-        if (lastHeatmapData && lastHeatmapData.layer !== null && lastHeatmapData.layer !== undefined) {
-            return lastHeatmapData.layer;
+        if (lastMapData && lastMapData.layer !== null && lastMapData.layer !== undefined) {
+            return lastMapData.layer;
         }
         if (fleetData && fleetData.active_layer > 0) {
             return fleetData.active_layer;
@@ -105,7 +114,7 @@ window.ShuttleHeatmap = (function () {
         };
     }
 
-    // 过滤出属于当前楼层的车辆列表；ROS 2 离线时自动回退为本车 TCP 5000 点位
+    // 过滤出属于当前楼层的车辆列表；ROS 2 离线时回退为本车 TCP 5000 点位
     function getVehiclesForLayer(layer) {
         var list = [];
         if (layer === null || layer === undefined) return list;
@@ -212,7 +221,9 @@ window.ShuttleHeatmap = (function () {
                     distance_x: null,
                     distance_y: null,
                     state: 0,
-                    rssi: null,
+                    junction: 0,
+                    location: 1,
+                    pallet_id: '',
                     synthetic: true
                 });
             }
@@ -244,29 +255,86 @@ window.ShuttleHeatmap = (function () {
         };
     }
 
-    // 渲染本车位置提示（兼容原版“位于其他层 / 不在本层点位表中”文案）+ ROS 2 车队卡片
+    // 统计当前楼层库位分布（可放货位总数、有货数、空闲数、转弯道数）
+    function computeLayerStats(points, layer, usingSynthetic, updatedAt) {
+        var storageTotal = 0;
+        var occupied = 0;
+        var free = 0;
+        var reserved = 0;
+        for (var i = 0; i < points.length; i++) {
+            var p = points[i];
+            var isAisle = (p.junction === 1);
+            var isNonLoc = (p.location === 0);
+            if (!isAisle && !isNonLoc) {
+                storageTotal++;
+                if (p.state === 0) free++;
+            }
+            if (p.state === 2) occupied++;
+            else if (p.state === 1) reserved++;
+        }
+        return {
+            layer: layer,
+            totalPoints: points.length,
+            storageTotal: storageTotal,
+            occupied: occupied,
+            free: free,
+            reserved: reserved,
+            usingSynthetic: !!usingSynthetic,
+            updatedAt: updatedAt || 0
+        };
+    }
+
+    // 刷新顶部 KPI 胶囊条（融合楼层库位统计与实时在线车数）
+    function renderSummaryChips(vehicleCount) {
+        if (!metaEl) return;
+        if (!lastLayerStats) {
+            metaEl.innerHTML = '<span class="map-kpi-chip">等待加载地图...</span>';
+            return;
+        }
+        var s = lastLayerStats;
+        var chips = [];
+        if (s.usingSynthetic) {
+            chips.push('<span class="map-kpi-chip">第 <strong>' + escapeHtml(s.layer) + '</strong> 层（临时网格）</span>');
+        } else {
+            chips.push('<span class="map-kpi-chip">第 <strong>' + escapeHtml(s.layer) + '</strong> 层 · 共 <strong>' + s.totalPoints + '</strong> 点</span>');
+            chips.push('<span class="map-kpi-chip">货位 <strong>' + s.storageTotal + '</strong></span>');
+            chips.push('<span class="map-kpi-chip kpi-occupied">有货 <strong>' + s.occupied + '</strong></span>');
+            chips.push('<span class="map-kpi-chip kpi-free">空闲 <strong>' + s.free + '</strong></span>');
+            if (s.reserved > 0) {
+                chips.push('<span class="map-kpi-chip">预约 <strong>' + s.reserved + '</strong></span>');
+            }
+        }
+        chips.push('<span class="map-kpi-chip kpi-fleet">同层车辆 <strong>' + vehicleCount + '</strong></span>');
+        var timeStr = formatShortTime(s.updatedAt);
+        if (timeStr) {
+            chips.push('<span class="map-kpi-chip kpi-time">更新 ' + escapeHtml(timeStr) + '</span>');
+        }
+        metaEl.innerHTML = chips.join('');
+    }
+
+    // 渲染本车点位胶囊、ROS 2 同步状态胶囊与同层在线车辆卡片
     function renderFleetPanel() {
         var layer = getDisplayLayer();
+        var vehicles = getVehiclesForLayer(layer);
+        renderSummaryChips(vehicles.length);
 
-        // 1. 本车上报点位提示
+        // 1. 本车点位胶囊
         if (positionEl) {
             var selfCar = (fleetData && fleetData.self_online && fleetData.self)
                 ? fleetData.self
                 : getFallbackSelf();
             if (!selfCar) {
-                positionEl.textContent = '车辆上报点位：等待上报';
+                positionEl.textContent = '本车点位：待上报';
             } else {
                 var code = selfCar.cur_x + '/' + selfCar.cur_y + '/' + selfCar.cur_z;
-                var text = '车辆上报点位：' + code;
+                var text = '本车点位：' + code;
                 if (layer !== null && selfCar.cur_z !== layer) {
-                    text += '（位于其他层）';
+                    text += '（位于第' + selfCar.cur_z + '层）';
                 } else if (Object.keys(cells).length > 0 && !cells[code]) {
-                    text += '（不在本层点位表中）';
+                    text += '（未在地图内）';
                 }
-                if (fleetData && fleetData.self_online && fleetData.self) {
-                    text += ' | 状态：' + (selfCar.car_state_label || '未知') +
-                        ' | 电量：' + selfCar.battery_pct + '%' +
-                        (selfCar.is_charging ? '（充电中）' : '');
+                if (fleetData && fleetData.self_online && fleetData.self && selfCar.car_state_label) {
+                    text += ' · ' + selfCar.car_state_label;
                 }
                 positionEl.textContent = text;
             }
@@ -274,26 +342,25 @@ window.ShuttleHeatmap = (function () {
 
         if (!fleetMetaEl || !fleetCardsEl) return;
 
-        // 2. ROS 2 车队同步摘要与同层车辆卡片
+        // 2. ROS 2 同步状态胶囊
         if (!fleetData || fleetData.status !== 'success') {
             fleetMetaEl.classList.add('is-offline');
-            fleetMetaEl.textContent = (fleetData && fleetData.msg)
-                ? fleetData.msg
-                : '同层多车同步：ROS 2 节点离线（保留显示本车点位与热力图）';
+            fleetMetaEl.innerHTML = '<span class="sync-dot"></span><span>ROS 2 节点离线（保留显示本地地图）</span>';
             fleetCardsEl.innerHTML = '';
             return;
         }
 
         fleetMetaEl.classList.remove('is-offline');
-        var vehicles = getVehiclesForLayer(layer);
-        fleetMetaEl.textContent =
-            'ROS 2 同层同步在线 | 订阅话题：' + (fleetData.topic || '等待确定楼层') +
-            ' | 本车楼层：' + (fleetData.active_layer > 0 ? ('第 ' + fleetData.active_layer + ' 层') : '未定位') +
-            ' | 当前显示第 ' + (layer !== null ? layer : '-') + ' 层车辆：' + vehicles.length +
-            ' 台（同层他车 ' + (fleetData.peer_count || 0) + ' 台）';
+        var topicText = fleetData.topic || '等待确定楼层';
+        var peerCount = fleetData.peer_count || 0;
+        fleetMetaEl.innerHTML =
+            '<span class="sync-dot"></span>' +
+            '<span>ROS 2 在线 · ' + escapeHtml(topicText) +
+            ' · 他车 ' + peerCount + ' 台</span>';
 
+        // 无在线车辆时收起卡片区，保持界面紧凑
         if (!vehicles.length) {
-            fleetCardsEl.innerHTML = '<div style="font-size:12px;color:#666;">当前楼层暂无在线车辆</div>';
+            fleetCardsEl.innerHTML = '';
             return;
         }
 
@@ -309,28 +376,38 @@ window.ShuttleHeatmap = (function () {
             var stateBadge = '<span class="fleet-badge ' + getStateBadgeClass(v.car_state) + '">' +
                 escapeHtml(v.car_state_label || '未知') + '</span>';
 
-            var trajHtml = '轨迹：无';
+            // 测试车未接 485 电池时 battery_pct 为 0，不误报低电红色
+            var batHtml;
+            if (v.battery_pct > 0 || v.is_charging) {
+                var lowCls = (v.battery_pct > 0 && v.battery_pct <= 25 && !v.is_charging) ? ' is-low' : '';
+                batHtml = '<span class="fleet-battery-pill' + lowCls + '">' +
+                    v.battery_pct + '%' + (v.is_charging ? ' ⚡' : '') + '</span>';
+            } else {
+                batHtml = '<span class="fleet-battery-pill is-muted">电量 --</span>';
+            }
+
+            var rackChip = v.has_rack
+                ? '<span class="fleet-rack-chip has-rack">载货</span>'
+                : '<span class="fleet-rack-chip">空载</span>';
+
+            var trajHtml = '<span style="color:#94a3b8;">轨迹：待命</span>';
             if (v.has_trajectory) {
                 var isSelfSrc = (v.task_source === TASK_SOURCE_SELF);
                 var srcBadge = isSelfSrc
-                    ? '<span class="fleet-badge badge-self-traj">车端自主</span>'
-                    : '<span class="fleet-badge badge-pes">PES 下发</span>';
-                trajHtml = '轨迹：' + v.start_x + '/' + v.start_y + '/' + v.start_z +
-                    ' &rarr; ' + v.end_x + '/' + v.end_y + '/' + v.end_z + ' ' + srcBadge;
+                    ? '<span class="fleet-badge badge-self-traj">自主</span>'
+                    : '<span class="fleet-badge badge-pes">PES</span>';
+                trajHtml = '轨迹：<strong>' + v.start_x + '/' + v.start_y + '/' + v.start_z +
+                    ' &rarr; ' + v.end_x + '/' + v.end_y + '/' + v.end_z + '</strong> ' + srcBadge;
             }
-
-            var batCls = (v.battery_pct <= 25) ? ' class="fleet-battery-low"' : '';
-            var batText = '<span' + batCls + '>' + v.battery_pct + '%' + (v.is_charging ? ' ⚡充电' : '') + '</span>';
-            var rackText = v.has_rack ? ' | 有货' : ' | 空载';
 
             html.push(
                 '<div class="' + cardCls + '">' +
                     '<div class="fleet-card-head">' +
                         '<span class="fleet-card-badges">' + roleBadge + stateBadge + '</span>' +
-                        batText +
+                        batHtml +
                     '</div>' +
-                    '<div>位置：<strong>' + v.cur_x + '/' + v.cur_y + '/' + v.cur_z + '</strong>' + rackText + '</div>' +
-                    '<div>' + trajHtml + '</div>' +
+                    '<div class="fleet-card-row">位置：<strong>' + v.cur_x + '/' + v.cur_y + '/' + v.cur_z + '</strong>' + rackChip + '</div>' +
+                    '<div class="fleet-card-row">' + trajHtml + '</div>' +
                 '</div>'
             );
         }
@@ -355,7 +432,6 @@ window.ShuttleHeatmap = (function () {
 
         // 2. 在对应格子上渲染车辆标记
         if (!hasRosFleet) {
-            // ROS 2 离线时完全回退到原版单车高亮表现
             var fb = getFallbackSelf();
             if (fb && layer !== null && fb.cur_z === layer) {
                 var fbCode = fb.cur_x + '/' + fb.cur_y + '/' + fb.cur_z;
@@ -403,8 +479,12 @@ window.ShuttleHeatmap = (function () {
 
                 var idText = car.board_id ? ('#' + car.board_id) : '';
                 var prefix = car.is_self ? ('本车' + idText) : ('车' + idText);
-                var batText = (car.is_charging ? '⚡' : '') + car.battery_pct + '%';
-                tag.textContent = prefix + ' ' + batText;
+                // 有真实电量或充电时附带电量，避免无 485 电池测试车满屏显示 "0%"
+                if (car.battery_pct > 0 || car.is_charging) {
+                    tag.textContent = prefix + ' ' + (car.is_charging ? '⚡' : '') + car.battery_pct + '%';
+                } else {
+                    tag.textContent = prefix;
+                }
                 stack.appendChild(tag);
             }
 
@@ -455,14 +535,14 @@ window.ShuttleHeatmap = (function () {
                 var p2 = getCellCenter(item.end_x, item.end_y);
                 if (!p1 || !p2) continue;
 
-                // 同行或同列有多条轨迹时沿法向量错开 7px，避免多车箭头完全重叠
+                // 同行或同列有多条轨迹时沿法向量错开 8px，避免箭头重叠
                 var laneKey = (item.start_x === item.end_x)
                     ? ('R:' + item.start_x)
                     : ((item.start_y === item.end_y) ? ('C:' + item.start_y) : ('D:' + item.board_id));
                 var laneIdx = laneCounters[laneKey] || 0;
                 laneCounters[laneKey] = laneIdx + 1;
 
-                var shift = (laneIdx === 0) ? 0 : ((laneIdx % 2 === 1 ? 1 : -1) * Math.ceil(laneIdx / 2) * 7);
+                var shift = (laneIdx === 0) ? 0 : ((laneIdx % 2 === 1 ? 1 : -1) * Math.ceil(laneIdx / 2) * 8);
                 var dx = p2.x - p1.x;
                 var dy = p2.y - p1.y;
                 var len = Math.sqrt(dx * dx + dy * dy) || 1;
@@ -482,21 +562,21 @@ window.ShuttleHeatmap = (function () {
                 if (item.start_x === item.end_x || item.start_y === item.end_y) {
                     pathD = 'M ' + x1 + ' ' + y1 + ' L ' + x2 + ' ' + y2;
                     labelX = (x1 + x2) / 2;
-                    labelY = (y1 + y2) / 2 - 8;
+                    labelY = (y1 + y2) / 2;
                 } else {
                     var midX = x2;
                     var midY = y1;
                     pathD = 'M ' + x1 + ' ' + y1 + ' L ' + midX + ' ' + midY + ' L ' + x2 + ' ' + y2;
                     labelX = midX;
-                    labelY = midY - 8;
+                    labelY = midY;
                 }
 
-                // 白色外描边增强在红/黄/绿热力格上的可读性
+                // 白色柔和外描边增强轨迹在网格边框上的清晰度
                 overlay.appendChild(createSvgEl('path', {
                     d: pathD,
                     fill: 'none',
-                    stroke: 'rgba(255,255,255,0.88)',
-                    'stroke-width': '7',
+                    stroke: 'rgba(255,255,255,0.92)',
+                    'stroke-width': '7.5',
                     'stroke-linecap': 'round',
                     'stroke-linejoin': 'round'
                 }));
@@ -505,13 +585,13 @@ window.ShuttleHeatmap = (function () {
                     d: pathD,
                     fill: 'none',
                     stroke: strokeColor,
-                    'stroke-width': '4',
+                    'stroke-width': '3.8',
                     'stroke-linecap': 'round',
                     'stroke-linejoin': 'round',
                     'marker-end': markerId
                 };
                 if (isSelfTraj) {
-                    lineAttrs['stroke-dasharray'] = '10,5';
+                    lineAttrs['stroke-dasharray'] = '9,5';
                 }
                 overlay.appendChild(createSvgEl('path', lineAttrs));
 
@@ -525,25 +605,27 @@ window.ShuttleHeatmap = (function () {
                     fill: 'none', stroke: strokeColor, 'stroke-width': '2.5'
                 }));
 
-                // 轨迹车号与来源浮标
+                // 轨迹圆角浮标：居中嵌于轨迹线中轴，避开顶部车标与底部转弯道坐标
                 var labelText = (item.is_self ? '本车#' : '车#') + item.board_id +
-                    (isSelfTraj ? '(自主)' : '(PES)');
-                var textBgWidth = Math.max(66, labelText.length * 8 + 10);
+                    (isSelfTraj ? '·自主' : '·PES');
+                var textBgWidth = Math.max(66, labelText.length * 8.5 + 14);
                 overlay.appendChild(createSvgEl('rect', {
                     x: labelX - textBgWidth / 2,
-                    y: labelY - 12,
+                    y: labelY - 9,
                     width: textBgWidth,
-                    height: 16,
-                    rx: '3',
+                    height: 18,
+                    rx: '9',
                     fill: strokeColor,
-                    opacity: '0.92'
+                    stroke: '#ffffff',
+                    'stroke-width': '1.5',
+                    opacity: '0.96'
                 }));
                 var textEl = createSvgEl('text', {
                     x: labelX,
-                    y: labelY,
+                    y: labelY + 4,
                     fill: '#ffffff',
-                    'font-size': '11',
-                    'font-weight': 'bold',
+                    'font-size': '10.5',
+                    'font-weight': '700',
                     'text-anchor': 'middle'
                 });
                 textEl.textContent = labelText;
@@ -554,22 +636,20 @@ window.ShuttleHeatmap = (function () {
         renderFleetPanel();
     }
 
-    // 按原版逻辑渲染底图网格，仅在版本/楼层/合成网格变化时重建 DOM
+    // 渲染库位与巷道底图网格（带 X/Y 坐标标尺，仅在文件版本或楼层变化时重建 DOM）
     function renderBaseGrid(force) {
         if (!grid) return;
         var layer = getDisplayLayer();
         var vehicles = getVehiclesForLayer(layer);
-        var hasCsv = !!(lastHeatmapData && lastHeatmapData.status === 'success' &&
-            Array.isArray(lastHeatmapData.points) && lastHeatmapData.points.length > 0 &&
-            (layer === null || lastHeatmapData.layer === layer));
+        var hasCsv = !!(lastMapData && lastMapData.status === 'success' &&
+            Array.isArray(lastMapData.points) && lastMapData.points.length > 0 &&
+            (layer === null || lastMapData.layer === layer));
 
         var points = [];
-        var options = { enabled: false, unit: '', minimum: -90, maximum: -50 };
         var usingSynthetic = false;
 
         if (hasCsv) {
-            points = lastHeatmapData.points.slice();
-            options = lastHeatmapData.signal || options;
+            points = lastMapData.points.slice();
         } else {
             points = buildSyntheticPoints(layer, vehicles);
             usingSynthetic = points.length > 0;
@@ -582,13 +662,14 @@ window.ShuttleHeatmap = (function () {
                 xyCells = Object.create(null);
                 lastRenderKey = 'empty';
             }
+            lastLayerStats = null;
             clearOverlay();
             renderFleetPanel();
             return;
         }
 
         var renderKey = hasCsv
-            ? ('csv:' + lastHeatmapData.version + ':' + lastHeatmapData.layer + ':' + JSON.stringify(options))
+            ? ('csv:' + lastMapData.version + ':' + lastMapData.layer)
             : ('syn:' + layer + ':' + points.map(function (p) { return p.code; }).join(','));
 
         if (!force && renderKey === lastRenderKey && Object.keys(xyCells).length > 0) {
@@ -602,112 +683,147 @@ window.ShuttleHeatmap = (function () {
             .sort(function (a, b) { return a - b; });
         var rowIndex = Object.create(null);
         var columnIndex = Object.create(null);
-        rows.forEach(function (value, index) { rowIndex[value] = index + 1; });
-        columns.forEach(function (value, index) { columnIndex[value] = index + 1; });
+        rows.forEach(function (value, index) { rowIndex[value] = index + 2; });
+        columns.forEach(function (value, index) { columnIndex[value] = index + 2; });
+
+        // 统计哪些 X 行全为转弯主道（junction=1），用于高亮行标
+        var rowStats = Object.create(null);
+        for (var pi = 0; pi < points.length; pi++) {
+            var pt = points[pi];
+            if (!rowStats[pt.x]) rowStats[pt.x] = { total: 0, aisle: 0 };
+            rowStats[pt.x].total++;
+            if (pt.junction === 1) rowStats[pt.x].aisle++;
+        }
 
         var fragment = document.createDocumentFragment();
         cells = Object.create(null);
         xyCells = Object.create(null);
 
+        // 左上角 X / Y 轴标识
+        var corner = document.createElement('div');
+        corner.className = 'map-axis-corner';
+        corner.style.gridRow = 1;
+        corner.style.gridColumn = 1;
+        corner.textContent = 'X\\Y';
+        fragment.appendChild(corner);
+
+        // 顶部 Y 轴列标 (Y1 .. Y13)
+        columns.forEach(function (yVal) {
+            var colHead = document.createElement('div');
+            colHead.className = 'map-axis-col';
+            colHead.style.gridRow = 1;
+            colHead.style.gridColumn = columnIndex[yVal];
+            colHead.textContent = 'Y' + yVal;
+            fragment.appendChild(colHead);
+        });
+
+        // 左侧 X 轴行标 (X1 .. X5)
+        rows.forEach(function (xVal) {
+            var rowHead = document.createElement('div');
+            var rs = rowStats[xVal];
+            var isAisleRow = !!(rs && rs.total > 0 && rs.aisle === rs.total);
+            rowHead.className = 'map-axis-row' + (isAisleRow ? ' is-aisle-row' : '');
+            rowHead.style.gridRow = rowIndex[xVal];
+            rowHead.style.gridColumn = 1;
+            rowHead.textContent = 'X' + xVal;
+            rowHead.title = isAisleRow ? ('第 ' + xVal + ' 排（转弯主道）') : ('第 ' + xVal + ' 排（货位排）');
+            fragment.appendChild(rowHead);
+        });
+
+        // 逐格构建点位卡片
         points.forEach(function (point) {
             var cell = document.createElement('div');
             var codeSpan = document.createElement('span');
-            var valueSpan = document.createElement('span');
+            var subSpan = document.createElement('span');
             cell.className = 'heatmap-cell';
 
-            // 对齐数据库语义：state=2 有货，state=1 PES 预约中
-            if (point.state === 2) {
+            var isAisle = (point.junction === 1);
+            var isNonLoc = (point.location === 0);
+            var roleLabel = isAisle ? '转弯主道' : (isNonLoc ? '非货位/通道' : '可放货位');
+
+            if (point.synthetic) {
+                cell.classList.add('cell-synthetic');
+            } else if (point.state === 2) {
                 cell.classList.add('position-state-occupied');
                 cell.setAttribute('data-state-label', '有货');
+                subSpan.textContent = point.pallet_id ? point.pallet_id : '已占用';
             } else if (point.state === 1) {
-                cell.classList.add('position-state-occupied');
+                cell.classList.add('position-state-reserved');
                 cell.setAttribute('data-state-label', '预约');
+                subSpan.textContent = point.pallet_id ? point.pallet_id : '预约中';
+            } else if (isAisle) {
+                cell.classList.add('cell-aisle');
+            } else if (isNonLoc) {
+                cell.classList.add('cell-nonloc');
+                subSpan.textContent = '非货位';
             }
+
             cell.style.gridRow = rowIndex[point.x];
             cell.style.gridColumn = columnIndex[point.y];
             codeSpan.className = 'heatmap-code';
             codeSpan.textContent = point.code;
-            valueSpan.className = 'heatmap-value';
-
-            if (point.rssi === null || point.rssi === undefined) {
-                cell.classList.add('heatmap-missing');
-                valueSpan.textContent = '';
-            } else {
-                var span = options.maximum - options.minimum;
-                var ratio = span > 0 ? Math.max(0, Math.min(1, (point.rssi - options.minimum) / span)) : 0.5;
-                cell.style.backgroundColor = 'hsl(' + Math.round(ratio * 120) + ', 76%, 44%)';
-                cell.style.color = ratio < 0.45 ? '#fff' : '#111';
-                valueSpan.textContent = String(point.rssi);
-            }
+            subSpan.className = 'heatmap-sub';
 
             if (point.synthetic) {
                 cell.title = point.code + ' | 临时网格（未加载 position_data.csv）';
             } else {
-                cell.title = point.code + ' | ' + valueSpan.textContent +
-                    ' | 物理坐标 X=' + point.distance_x + ', Y=' + point.distance_y;
-                if (point.state === 2) cell.title += ' | 货位=有货';
-                else if (point.state === 1) cell.title += ' | 货位=预约中';
-                if (point.pallet_id) cell.title += ' | 托盘=' + point.pallet_id;
-                if (point.location === 0) cell.title += ' | 非货位';
+                var tips = [point.code, roleLabel];
+                if (point.state === 2) tips.push('状态：有货');
+                else if (point.state === 1) tips.push('状态：预约中');
+                else if (!isAisle && !isNonLoc) tips.push('状态：空闲');
+                if (point.pallet_id) tips.push('托盘：' + point.pallet_id);
+                if (point.distance_x !== null && point.distance_x !== undefined) {
+                    tips.push('坐标：X=' + point.distance_x + 'mm, Y=' + point.distance_y + 'mm');
+                }
+                cell.title = tips.join(' | ');
             }
 
             cell.appendChild(codeSpan);
-            cell.appendChild(valueSpan);
+            if (subSpan.textContent) {
+                cell.appendChild(subSpan);
+            }
             fragment.appendChild(cell);
             cells[point.code] = cell;
             xyCells[point.x + '/' + point.y] = cell;
         });
 
         grid.innerHTML = '';
-        grid.style.gridTemplateColumns = 'repeat(' + Math.max(1, columns.length) + ', 86px)';
+        grid.style.gridTemplateColumns = '38px repeat(' + Math.max(1, columns.length) + ', 86px)';
+        grid.style.gridTemplateRows = '24px repeat(' + Math.max(1, rows.length) + ', 62px)';
         grid.appendChild(fragment);
         lastRenderKey = renderKey;
-
-        if (legendEl) {
-            legendEl.textContent = '弱 ' + options.minimum + ' → 强 ' + options.maximum;
-        }
-        if (metaEl) {
-            if (hasCsv) {
-                metaEl.textContent =
-                    (lastHeatmapData.layer === null ? '暂无点位' : '第 ' + lastHeatmapData.layer + ' 层') +
-                    ' | 已采集 ' + lastHeatmapData.measured_count + '/' + lastHeatmapData.points.length +
-                    ' | 全图 ' + lastHeatmapData.total_points + ' 点 | 记录更新 ' +
-                    new Date(lastHeatmapData.updated_at * 1000).toLocaleString();
-            } else if (usingSynthetic) {
-                metaEl.textContent = '第 ' + layer + ' 层（尚无 position_data.csv，已按实时车辆生成临时网格）';
-            }
-        }
-        if (configStateEl) {
-            configStateEl.textContent = options.enabled
-                ? '采集配置已启用，显示本车最近成功记录'
-                : '采集配置关闭，显示本车已有记录';
-        }
+        lastLayerStats = computeLayerStats(
+            points,
+            hasCsv ? lastMapData.layer : layer,
+            usingSynthetic,
+            hasCsv ? lastMapData.updated_at : 0
+        );
 
         renderFleetOverlay();
     }
 
-    // 周期拉取 /heatmap_data 点位与信号数据（1s 一次，避免重复并发请求）
-    function refreshHeatmap(force) {
-        if (!active || (heatmapRequest && !force)) return;
-        var id = ++heatmapRequestId;
-        if (heatmapRequest) heatmapRequest.abort();
+    // 周期拉取 /heatmap_data 点位数据（1s 一次，避免并发堆积）
+    function refreshMap(force) {
+        if (!active || (mapRequest && !force)) return;
+        var id = ++mapRequestId;
+        if (mapRequest) mapRequest.abort();
         var xhr = new XMLHttpRequest();
-        heatmapRequest = xhr;
-        if (force) setStatus('正在加载…', false);
+        mapRequest = xhr;
+        if (force) setStatus('正在加载地图数据…', false);
 
         xhr.onload = function () {
-            if (!active || id !== heatmapRequestId) return;
-            heatmapRequest = null;
+            if (!active || id !== mapRequestId) return;
+            mapRequest = null;
             try {
                 var data = JSON.parse(xhr.responseText);
                 if (xhr.status !== 200 || data.status !== 'success') {
-                    lastHeatmapData = null;
+                    lastMapData = null;
                     setStatus((data && data.msg) || '地图加载失败', true);
                     updateLayerSelect(knownLayers, getDisplayLayer());
                     renderBaseGrid(false);
                     return;
                 }
-                lastHeatmapData = data;
+                lastMapData = data;
                 if (selectedLayer === null || (!followSelfLayer && data.layers.indexOf(selectedLayer) === -1)) {
                     selectedLayer = data.layer;
                 }
@@ -720,9 +836,9 @@ window.ShuttleHeatmap = (function () {
         };
 
         xhr.onerror = xhr.ontimeout = function () {
-            if (!active || id !== heatmapRequestId) return;
-            heatmapRequest = null;
-            setStatus('地图请求失败，等待下次刷新；已有记录保留显示', true);
+            if (!active || id !== mapRequestId) return;
+            mapRequest = null;
+            setStatus('地图请求失败，等待下次刷新', true);
         };
 
         xhr.timeout = 5000;
@@ -732,7 +848,7 @@ window.ShuttleHeatmap = (function () {
         xhr.send();
     }
 
-    // 周期拉取 /fleet_state 同层多车状态（400ms 一次）；勾选“跟随本车楼层”时检测到换层自动切图
+    // 周期拉取 /fleet_state 同层多车状态（400ms 一次）；勾选“跟随本车楼层”时换层自动切图
     function refreshFleet(force) {
         if (!active || (fleetRequest && !force)) return;
         var id = ++fleetRequestId;
@@ -752,7 +868,7 @@ window.ShuttleHeatmap = (function () {
                     selectedLayer = data.active_layer;
                     lastRenderKey = null;
                     updateLayerSelect(knownLayers, selectedLayer);
-                    refreshHeatmap(true);
+                    refreshMap(true);
                     renderFleetPanel();
                     return;
                 }
@@ -778,15 +894,15 @@ window.ShuttleHeatmap = (function () {
 
     function close() {
         active = false;
-        heatmapRequestId++;
+        mapRequestId++;
         fleetRequestId++;
-        if (heatmapTimer !== null) clearInterval(heatmapTimer);
+        if (mapTimer !== null) clearInterval(mapTimer);
         if (fleetTimer !== null) clearInterval(fleetTimer);
-        heatmapTimer = null;
+        mapTimer = null;
         fleetTimer = null;
-        if (heatmapRequest) heatmapRequest.abort();
+        if (mapRequest) mapRequest.abort();
         if (fleetRequest) fleetRequest.abort();
-        heatmapRequest = null;
+        mapRequest = null;
         fleetRequest = null;
     }
 
@@ -804,15 +920,14 @@ window.ShuttleHeatmap = (function () {
             cells = Object.create(null);
             xyCells = Object.create(null);
             clearOverlay();
-            if (metaEl) metaEl.textContent = '正在加载第 ' + selectedLayer + ' 层';
             renderFleetPanel();
-            refreshHeatmap(true);
+            refreshMap(true);
         };
     }
 
     if (refreshBtn) {
         refreshBtn.onclick = function () {
-            refreshHeatmap(true);
+            refreshMap(true);
             refreshFleet(true);
         };
     }
@@ -824,7 +939,7 @@ window.ShuttleHeatmap = (function () {
                 fleetData.active_layer !== selectedLayer) {
                 selectedLayer = fleetData.active_layer;
                 lastRenderKey = null;
-                refreshHeatmap(true);
+                refreshMap(true);
             }
         };
     }
@@ -834,8 +949,8 @@ window.ShuttleHeatmap = (function () {
             close();
             active = true;
             refreshFleet(true);
-            refreshHeatmap(true);
-            heatmapTimer = setInterval(function () { refreshHeatmap(false); }, HEATMAP_POLL_MS);
+            refreshMap(true);
+            mapTimer = setInterval(function () { refreshMap(false); }, MAP_POLL_MS);
             fleetTimer = setInterval(function () { refreshFleet(false); }, FLEET_POLL_MS);
         },
         close: close,
