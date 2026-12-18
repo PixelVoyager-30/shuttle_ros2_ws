@@ -6,12 +6,12 @@
 
 //extern  strflashinfo FlashInfo;
 
-// 功能开关配置（测试车使用索迪龙；盛央现场车改回 1--国彤）
+// 功能开关配置（实车为索迪龙；更换国彤扫码器时改为 1）
 #define SCANTYPE                  0      // 0--索迪龙  1--国彤
 
-// 串口相关宏（测试车扫码接 /dev/ttyS1；盛央现场车改回 "/dev/ttyXRUSB1"）
+// 串口相关宏（实车实测索迪龙扫码接 /dev/ttyXRUSB1；旧测试车为 "/dev/ttyS1"）
 #define SCAN485ADDR               0x02   // 485通讯地址（索迪龙默认02）
-#define SERIAL_4852_DEV           "/dev/ttyS1"  // 测试车4851串口设备路径（现场车为 "/dev/ttyXRUSB1"）
+#define SERIAL_4852_DEV           "/dev/ttyXRUSB1"  // 扫码器串口设备路径
 
 #define Adjust_Distance_From_Map 0
 /**
