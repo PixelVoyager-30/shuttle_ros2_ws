@@ -7,8 +7,8 @@
  * - GET_ZONE_INDEX  : 获取当前区域索引
  * - SWITCH_ZONE:<id>: 切换区域索引
  *
- * 服务端端口（当前测试车双相机环境）: ov_v=14966(右避障), ov_v_1=14967(后避障)
- * 四相机现场车端口: ov_v=14981(前), ov_v_1=14982(后), ov_v_2=14983(左), ov_v_3=14984(右)
+ * 服务端端口: ov_v=14981(前), ov_v_1=14982(后), ov_v_2=14983(左), ov_v_3=14984(右)
+ * 当前测试车双相机环境默认启用: ov_v_1=14982(后避障), ov_v_3=14984(右避障)
  */
 
 #ifndef _GET_DISTANCE_H
@@ -32,14 +32,11 @@ typedef struct {
 } distance_data_t;
  
 
-// 服务端端口（当前对齐测试车双相机环境：ov_v=右避障 14966, ov_v_1=后避障 14967）
-#define UDP_PORT_RIGHT          14966  // ov_v (右避障)
-#define UDP_PORT_BACK           14967  // ov_v_1 (后避障)
-//  四相机现场车端口（后续切回四相机环境时恢复）：
-// #define UDP_PORT_FRONT          14981  // ov_v (前避障)
-// #define UDP_PORT_BACK           14982  // ov_v_1 (后避障)
-// #define UDP_PORT_LEFT           14983  // ov_v_2 (左避障)
-// #define UDP_PORT_RIGHT          14984  // ov_v_3 (右避障)
+// 服务端端口（对齐实际避障相机配置 14981~14984；测试车默认启用后 14982 与右 14984）
+#define UDP_PORT_FRONT          14981  // ov_v   (前避障)
+#define UDP_PORT_BACK           14982  // ov_v_1 (后避障)
+#define UDP_PORT_LEFT           14983  // ov_v_2 (左避障)
+#define UDP_PORT_RIGHT          14984  // ov_v_3 (右避障)
 
 // ==================== 配置宏定义 ====================
 
@@ -71,21 +68,21 @@ void Resume_Udp_Request(void);
 
 /**
  * @brief 切换避障服务到索引1
- * @param port 目标端口（当前测试车仅后避障 UDP_PORT_BACK=14967 需切区）
+ * @param port 目标端口（如后避障 UDP_PORT_BACK=14982）
  * @return 0-成功, -1-失败
  */
 int Switch_To_Zone1(int port);
 
 /**
  * @brief 切换避障服务到索引2
- * @param port 目标端口（当前测试车仅后避障 UDP_PORT_BACK=14967 需切区）
+ * @param port 目标端口（如后避障 UDP_PORT_BACK=14982）
  * @return 0-成功, -1-失败
  */
 int Switch_To_Zone2(int port);
 
 /**
  * @brief 获取当前区域索引
- * @param port 查询端口 (14966 或 14967)
+ * @param port 查询端口 (14981~14984)
  * @return 索引值, 失败返回 -1
  */
 int Get_Zone_Index(int port);

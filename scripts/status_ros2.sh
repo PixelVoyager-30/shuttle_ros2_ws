@@ -6,23 +6,14 @@ SHUTTLE_PROJECT_DIR="$( cd "$SCRIPT_DIR/.." && pwd )"
 SHUTTLE_ROS2_WS="${SHUTTLE_ROS2_WS:-${SHUTTLE_PROJECT_DIR}/ros2_ws}"
 SHUTTLE_WORK_DIR="${SHUTTLE_WORK_DIR:-${SHUTTLE_PROJECT_DIR}/runtime}"
 
-_resolve_ov_dir() {
-    local sub="$1"
-    if [ -d "${SHUTTLE_WORK_DIR}/${sub}" ]; then
-        echo "${SHUTTLE_WORK_DIR}/${sub}"
-    elif [ -d "${SHUTTLE_PROJECT_DIR}/${sub}" ]; then
-        echo "${SHUTTLE_PROJECT_DIR}/${sub}"
-    else
-        echo "/home/linux/linux_shuttle/${sub}"
-    fi
-}
-
-OV_V_DIR="${OV_V_DIR:-$(_resolve_ov_dir ov_v)}"
-OV_V_1_DIR="${OV_V_1_DIR:-$(_resolve_ov_dir ov_v_1)}"
-OV_V_2_DIR="${OV_V_2_DIR:-$(_resolve_ov_dir ov_v_2)}"
-OV_V_3_DIR="${OV_V_3_DIR:-$(_resolve_ov_dir ov_v_3)}"
+OV_V_DIR="${OV_V_DIR:-/home/linux/linux_shuttle/ov_v}"
+OV_V_1_DIR="${OV_V_1_DIR:-/home/linux/linux_shuttle/ov_v_1}"
+OV_V_2_DIR="${OV_V_2_DIR:-/home/linux/linux_shuttle/ov_v_2}"
+OV_V_3_DIR="${OV_V_3_DIR:-/home/linux/linux_shuttle/ov_v_3}"
+ENABLE_OV_V="${ENABLE_OV_V:-false}"
+ENABLE_OV_V_1="${ENABLE_OV_V_1:-true}"
 ENABLE_OV_V_2="${ENABLE_OV_V_2:-false}"
-ENABLE_OV_V_3="${ENABLE_OV_V_3:-false}"
+ENABLE_OV_V_3="${ENABLE_OV_V_3:-true}"
 
 check_proc() {
     local label="$1"
@@ -70,8 +61,8 @@ check_proc "ros2 launch:"   "shuttle_fleet.*shuttle\.launch\.py"
 check_proc "linux_shuttle:" "shuttle_core/linux_shuttle"
 check_proc "fleet_node:"    "shuttle_fleet/fleet_node"
 check_proc "Web 服务:"      "python3.*py-app\.py"
-check_ov   "ov_v:"          "${OV_V_DIR}"
-check_ov   "ov_v_1:"        "${OV_V_1_DIR}"
+[ "${ENABLE_OV_V}" = "true" ]   && check_ov "ov_v:"   "${OV_V_DIR}"
+[ "${ENABLE_OV_V_1}" = "true" ] && check_ov "ov_v_1:" "${OV_V_1_DIR}"
 [ "${ENABLE_OV_V_2}" = "true" ] && check_ov "ov_v_2:" "${OV_V_2_DIR}"
 [ "${ENABLE_OV_V_3}" = "true" ] && check_ov "ov_v_3:" "${OV_V_3_DIR}"
 

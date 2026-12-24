@@ -45,25 +45,16 @@ if [ "${RMW_IMPLEMENTATION:-}" = "rmw_cyclonedds_cpp" ] && [ -z "${CYCLONEDDS_UR
     fi
 fi
 
-# 外部避障相机服务目录解析（优先环境变量 -> 其次工作目录下 ov_v* -> 最后兼容 /home/linux/linux_shuttle/ov_v*）
-# 当前默认对齐测试车双相机环境（ov_v=右避障 14966, ov_v_1=后避障 14967）；
-# 后续切回四相机现场车时，将 ENABLE_OV_V_2/ENABLE_OV_V_3 设为 true 并恢复四相机端口配置。
-_resolve_ov_dir() {
-    local sub="$1"
-    if [ -d "${SHUTTLE_WORK_DIR}/${sub}" ]; then
-        echo "${SHUTTLE_WORK_DIR}/${sub}"
-    elif [ -d "${SHUTTLE_PROJECT_DIR}/${sub}" ]; then
-        echo "${SHUTTLE_PROJECT_DIR}/${sub}"
-    else
-        echo "/home/linux/linux_shuttle/${sub}"
-    fi
-}
-
-export OV_V_DIR="${OV_V_DIR:-$(_resolve_ov_dir ov_v)}"
-export OV_V_1_DIR="${OV_V_1_DIR:-$(_resolve_ov_dir ov_v_1)}"
-export OV_V_2_DIR="${OV_V_2_DIR:-$(_resolve_ov_dir ov_v_2)}"
-export OV_V_3_DIR="${OV_V_3_DIR:-$(_resolve_ov_dir ov_v_3)}"
+# 外部避障相机服务目录（默认固定指向 /home/linux/linux_shuttle/ov_v*，支持通过同名环境变量覆盖）
+# 端口映射：ov_v=前(14981), ov_v_1=后(14982), ov_v_2=左(14983), ov_v_3=右(14984)
+# 当前测试车默认启用后向 ov_v_1 与右向 ov_v_3；切回四相机环境时将 ENABLE_OV_V / ENABLE_OV_V_2 设为 true。
+export OV_V_DIR="${OV_V_DIR:-/home/linux/linux_shuttle/ov_v}"
+export OV_V_1_DIR="${OV_V_1_DIR:-/home/linux/linux_shuttle/ov_v_1}"
+export OV_V_2_DIR="${OV_V_2_DIR:-/home/linux/linux_shuttle/ov_v_2}"
+export OV_V_3_DIR="${OV_V_3_DIR:-/home/linux/linux_shuttle/ov_v_3}"
+export ENABLE_OV_V="${ENABLE_OV_V:-false}"
+export ENABLE_OV_V_1="${ENABLE_OV_V_1:-true}"
 export ENABLE_OV_V_2="${ENABLE_OV_V_2:-false}"
-export ENABLE_OV_V_3="${ENABLE_OV_V_3:-false}"
+export ENABLE_OV_V_3="${ENABLE_OV_V_3:-true}"
 # ArmEntry 是避障 UDP 通信前置条件；纯软件无相机联调可传 enable_core:=false 或设 REQUIRE_OV_READY=false
 export REQUIRE_OV_READY="${REQUIRE_OV_READY:-true}"

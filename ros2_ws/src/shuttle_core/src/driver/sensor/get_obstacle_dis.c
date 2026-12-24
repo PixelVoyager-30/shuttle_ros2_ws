@@ -8,7 +8,7 @@
  * - GET_ZONE_INDEX   : 获取当前区域索引 (CurrentZoneIndex:N)
  * - SWITCH_ZONE:<id> : 切换区域索引 (SetZoneIndex SUCCESS/FAILED)
  *
- * 服务端端口（当前测试车双相机环境）: ov_v=14966 (右), ov_v_1=14967 (后)
+ * 服务端端口: ov_v=14981(前), ov_v_1=14982(后), ov_v_2=14983(左), ov_v_3=14984(右)
  */
 
 #include <stdio.h>
@@ -45,10 +45,10 @@
 #define RESP_ZONE_PREFIX        "CurrentZoneIndex:"
 #define RESP_SWITCH_SUCCESS     "SetZoneIndex SUCCESS"
 
-// 超时配置
-#define UDP_RECV_TIMEOUT_SEC    5       // UDP接收超时(秒)
+// 超时配置（本机 loopback UDP 正常响应为毫秒级，缩短超时防止相机异常时长时间盲跑）
+#define UDP_RECV_TIMEOUT_MS     500     // UDP接收超时(毫秒)
 #define UDP_REQUEST_INTERVAL_US 10000   // 请求间隔(微秒) - 10ms
-#define UDP_CMD_TIMEOUT_SEC     2       // 命令超时(秒) - 用于切换/查询
+#define UDP_CMD_TIMEOUT_MS      1000    // 命令超时(毫秒) - 用于切换/查询
 
 // ==================== 模块内部状态 ====================
 
@@ -239,20 +239,24 @@ static void Parse_Json_Boxes(const char *json_str, distance_data_t *data) {
 // ==================== UDP通信模块 ====================
 
 /**
- * @brief 创建UDP socket并设置超时
- * @param timeout_sec 接收超时秒数
+ * @brief 创建UDP socket并设置毫秒级超时
+ * @param timeout_ms 接收超时毫秒数
  * @return socket fd, 失败返回 -1
  */
-static int Create_Udp_Socket(int timeout_sec) {
+static int Create_Udp_Socket_Ms(int timeout_ms) {
 	int sock_fd = socket(AF_INET, SOCK_DGRAM, 0);
 	if (sock_fd < 0) {
 		perror("[get_obstacle_dis] Failed to create UDP socket");
 		return -1;
 	}
 
+	if (timeout_ms <= 0) {
+		timeout_ms = 500;
+	}
+
 	struct timeval timeout;
-	timeout.tv_sec = timeout_sec;
-	timeout.tv_usec = 0;
+	timeout.tv_sec = timeout_ms / 1000;
+	timeout.tv_usec = (timeout_ms % 1000) * 1000;
 	if (setsockopt(sock_fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) < 0) {
 		perror("[get_obstacle_dis] Failed to set socket timeout");
 		close(sock_fd);
@@ -266,7 +270,7 @@ static int Create_Udp_Socket(int timeout_sec) {
  * @brief 初始化UDP客户端套接字 (线程专用，长连接)
  */
 static int Udp_Client_Init(void) {
-	int sock_fd = Create_Udp_Socket(UDP_RECV_TIMEOUT_SEC);
+	int sock_fd = Create_Udp_Socket_Ms(UDP_RECV_TIMEOUT_MS);
 	if (sock_fd >= 0) {
 		printf("[get_obstacle_dis] UDP client initialized\n");
 	}
@@ -324,14 +328,14 @@ static int Udp_Send_And_Recv(int sock_fd, int port, const char *request,
  * @brief 线程内请求 RESULT_UPDATE 并解析距离数据
  */
 static int Udp_Request_And_Receive(int sock_fd, distance_data_t *data) {
-	char buffer[BUFFER_SIZE];
+	char buffer[BUFFER_SIZE] = {0};
 
 	if (sock_fd < 0 || !data) {
 		LOG_ERROR("[Invalid parameters");
 		return -1;
 	}
 
-	// 1. 按当前行走方向路由到对应避障相机端口（当前测试车仅装后向 14967 与右向 14966）
+	// 1. 按当前行走方向路由到对应避障相机端口（当前测试车启用后向 14982 与右向 14984）
 	int port;
 	if (avoid_obstacle.dir == TF_front) {
 		// 测试车无前避障相机，直接跳过（四相机环境恢复: port = UDP_PORT_FRONT;）
@@ -340,7 +344,7 @@ static int Udp_Request_And_Receive(int sock_fd, distance_data_t *data) {
 		if (FlashInfo.ZCollision_mode == 0) {
 			return 0;
 		}
-		port = UDP_PORT_BACK;   // 14967 (ov_v_1)
+		port = UDP_PORT_BACK;   // 14982 (ov_v_1)
 	} else if (avoid_obstacle.dir == TF_left_F) {
 		// 测试车无左避障相机，直接跳过（四相机环境恢复: port = UDP_PORT_LEFT;）
 		return 0;
@@ -348,7 +352,7 @@ static int Udp_Request_And_Receive(int sock_fd, distance_data_t *data) {
 		if (FlashInfo.HCollision_mode == 0) {
 			return 0;
 		}
-		port = UDP_PORT_RIGHT;  // 14966 (ov_v)
+		port = UDP_PORT_RIGHT;  // 14984 (ov_v_3)
 	} else {
 		return 0;
 	}
@@ -495,7 +499,7 @@ static int Stop_Distance_Thread(void) {
  */
 static int Send_Command_To_Port(int port, const char *request,
                                  char *response, int resp_size) {
-	int sock_fd = Create_Udp_Socket(UDP_CMD_TIMEOUT_SEC);
+	int sock_fd = Create_Udp_Socket_Ms(UDP_CMD_TIMEOUT_MS);
 	if (sock_fd < 0) {
 		return -1;
 	}
@@ -518,8 +522,8 @@ static int Switch_Zone(int zone, int port) {
 	char request[32];
 	char response[BUFFER_SIZE];
 	int ret2;
-	// 双相机测试车仅启用后避障(14967)与右避障(14966)；四相机环境恢复 UDP_PORT_FRONT/UDP_PORT_LEFT 校验
-	if (port != UDP_PORT_BACK && port != UDP_PORT_RIGHT) 
+	if (port != UDP_PORT_FRONT && port != UDP_PORT_BACK &&
+	    port != UDP_PORT_LEFT && port != UDP_PORT_RIGHT)
 	{
 		LOG_ERROR("[Invalid port (port=%d)\n", port);
 		return -1;
@@ -552,7 +556,7 @@ int Switch_To_Zone2(int port) {
 
 /**
  * @brief 获取当前区域索引
- * @param port 查询端口 (14966 或 14967)
+ * @param port 查询端口 (14981~14984)
  * @return 索引值, 失败返回 -1
  */
 int Get_Zone_Index(int port) {

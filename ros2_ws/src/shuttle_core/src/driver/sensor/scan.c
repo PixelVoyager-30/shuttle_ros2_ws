@@ -87,7 +87,8 @@ static unsigned short CRC16_MB(const unsigned char *data, unsigned int length)
 *@return 	
 **************************
 */
-#define H_TURNING_BORD_DISTANCE 1440
+// 对齐 shuttle-本地任务 / shuttle-本地任务-vis 转弯板中心距（1450mm）
+#define H_TURNING_BORD_DISTANCE 1450
 
 static void RFID_runH_adjust_distance(unsigned char barcode_Y)
 {            
@@ -142,14 +143,14 @@ static void RFID_runH_adjust_distance(unsigned char barcode_Y)
             {
                
                 //有货  距离 = 已走 + 剩余/载重系数 - 偏移   
-                scan.run_command = CanHrun.Hrun +((barcode_Y - RamData.TP_end_id[1])*H_TURNING_BORD_DISTANCE - scan.special_distance)/DecDistance_KZ  + ask_times*(fabs(record_hrun_v)*0.020f*1000) ;							
+                scan.run_command = CanHrun.Hrun +((barcode_Y - RamData.TP_end_id[1])*H_TURNING_BORD_DISTANCE - scan.special_distance)/DecDistance_KZ  + ask_times*(fabs(record_hrun_v)*0.030f*1000) ;							
             }else{
                 //无货  距离 = 已走 + 剩余  -  偏移
-                scan.run_command = CanHrun.Hrun +(barcode_Y - RamData.TP_end_id[1])*H_TURNING_BORD_DISTANCE - scan.special_distance + ask_times*(fabs(record_hrun_v)*0.020f*1000);
+                scan.run_command = CanHrun.Hrun +(barcode_Y - RamData.TP_end_id[1])*H_TURNING_BORD_DISTANCE - scan.special_distance + ask_times*(fabs(record_hrun_v)*0.030f*1000);
             }
-            LOG_INFO("矫正计算：距离%f = 已走值%f + (条码值%d - 终点值%d)*一格距离%d - 特殊距离%d +查询次数%d*(速度%f*0.01*1000)\r\n", scan.run_command, CanHrun.Hrun,barcode_Y, RamData.TP_end_id[1], H_TURNING_BORD_DISTANCE, scan.special_distance, ask_times, record_hrun_v);
+            LOG_INFO("矫正计算：距离%f = 已走值%f + (条码值%d - 终点值%d)*一格距离%d - 特殊距离%d +查询次数%d*(速度%f*0.030*1000)\r\n", scan.run_command, CanHrun.Hrun,barcode_Y, RamData.TP_end_id[1], H_TURNING_BORD_DISTANCE, scan.special_distance, ask_times, record_hrun_v);
             if(scan.run_command >= 0) return;
-            if(fabs(scan.run_command) > (fabs(RamData.Hrun_s_commd_record)+50) || fabs(scan.run_command) < (fabs(RamData.Hrun_s_commd_record)-700)) return;            
+            if(fabs(scan.run_command) > (fabs(RamData.Hrun_s_commd_record)+30) || fabs(scan.run_command) < (fabs(RamData.Hrun_s_commd_record)-700)) return;            
             RamData.h_run_s_commd = scan.run_command;
             LOG_INFO("矫正成功：校正值=%f\r\n", RamData.h_run_s_commd);
             scan.encode_check_state = 1;
@@ -167,11 +168,11 @@ static void RFID_runH_adjust_distance(unsigned char barcode_Y)
                (FlashInfo.flex_s_omore == 1 && (g_IO.Front_thing || g_IO.Back_thing))
               ) 
             {
-                scan.run_command = CanHrun.Hrun +((barcode_Y-RamData.TP_end_id[1])*H_TURNING_BORD_DISTANCE + scan.special_distance)/DecDistance_KZ  - ask_times*(fabs(record_hrun_v)*0.01f*1000); //终点            
+                scan.run_command = CanHrun.Hrun +((barcode_Y-RamData.TP_end_id[1])*H_TURNING_BORD_DISTANCE + scan.special_distance)/DecDistance_KZ  - ask_times*(fabs(record_hrun_v)*0.015f*1000); //终点            
             }else{
-                scan.run_command = CanHrun.Hrun +(barcode_Y-RamData.TP_end_id[1])*H_TURNING_BORD_DISTANCE + scan.special_distance - ask_times*(fabs(record_hrun_v)*0.01f*1000); 
+                scan.run_command = CanHrun.Hrun +(barcode_Y-RamData.TP_end_id[1])*H_TURNING_BORD_DISTANCE + scan.special_distance - ask_times*(fabs(record_hrun_v)*0.015f*1000); 
             }
-            LOG_INFO("矫正计算：距离%f = 已走值%f + (条码值%d - 终点值%d)*一格距离%d - 特殊距离%d +查询次数%d*(速度%f*0.01*1000)\r\n", scan.run_command, CanHrun.Hrun,barcode_Y, RamData.TP_end_id[1], H_TURNING_BORD_DISTANCE, scan.special_distance, ask_times, record_hrun_v);
+            LOG_INFO("矫正计算：距离%f = 已走值%f + (条码值%d - 终点值%d)*一格距离%d - 特殊距离%d -查询次数%d*(速度%f*0.015*1000)\r\n", scan.run_command, CanHrun.Hrun,barcode_Y, RamData.TP_end_id[1], H_TURNING_BORD_DISTANCE, scan.special_distance, ask_times, record_hrun_v);
             if(scan.run_command <= 0) return;
             if(fabs(scan.run_command) > (fabs(RamData.Hrun_s_commd_record)+30) || fabs(scan.run_command) < (fabs(RamData.Hrun_s_commd_record)-700)) return;
             RamData.h_run_s_commd = scan.run_command;    
@@ -243,10 +244,10 @@ static void RFID_runH_adjust_distance_from_map(unsigned char barcode_X,unsigned 
             )
         {              
             //有货  距离 = 已走 + 剩余/载重系数 - 偏移   
-            scan.run_command = CanHrun.Hrun - remain_distance/DecDistance_KZ  + ask_times*(fabs(record_hrun_v)*0.010f*1000) ;							
+            scan.run_command = CanHrun.Hrun - remain_distance/DecDistance_KZ  + ask_times*(fabs(record_hrun_v)*0.030f*1000) ;							
         }else{
             //无货  距离 = 已走 + 剩余  -  偏移
-            scan.run_command = CanHrun.Hrun - remain_distance + ask_times*(fabs(record_hrun_v)*0.010f*1000);
+            scan.run_command = CanHrun.Hrun - remain_distance + ask_times*(fabs(record_hrun_v)*0.030f*1000);
         }
         LOG_INFO("map横行校正值scan.run_command=%f,CanHrun.Hrun=%f,barcode_Y=%d,RamData.TP_end_id[1]=%d,\r\n",scan.run_command,CanHrun.Hrun,barcode_Y,RamData.TP_end_id[1]);
         LOG_INFO("remain_distance=%d,scan.ask_times=%d,scan.record_hrun_v=%f\r\n",remain_distance,ask_times,record_hrun_v);
@@ -269,9 +270,9 @@ static void RFID_runH_adjust_distance_from_map(unsigned char barcode_X,unsigned 
             (FlashInfo.flex_s_omore == 1 && (g_IO.Front_thing || g_IO.Back_thing))
             ) 
         {
-            scan.run_command = CanHrun.Hrun + remain_distance/DecDistance_KZ  - ask_times*(fabs(record_hrun_v)*0.01f*1000); //终点            
+            scan.run_command = CanHrun.Hrun + remain_distance/DecDistance_KZ  - ask_times*(fabs(record_hrun_v)*0.015f*1000); //终点            
         }else{
-            scan.run_command = CanHrun.Hrun + remain_distance - ask_times*(fabs(record_hrun_v)*0.01f*1000); 
+            scan.run_command = CanHrun.Hrun + remain_distance - ask_times*(fabs(record_hrun_v)*0.015f*1000); 
         }
         LOG_INFO("map横行校正值scan.run_command=%f,CanHrun.Hrun=%f,barcode_Y=%d,RamData.TP_end_id[1]=%d,\r\n",scan.run_command,CanHrun.Hrun,barcode_Y,RamData.TP_end_id[1]);
         LOG_INFO("remain_distance=%d,scan.ask_times=%d,scan.record_hrun_v=%f\r\n",remain_distance,ask_times,record_hrun_v);

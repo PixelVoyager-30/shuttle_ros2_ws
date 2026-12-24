@@ -48,10 +48,10 @@ void Calc_Speed(void)
 }
 
 
-//托盘倾斜掉落检测
+//托盘倾斜掉落检测（对齐 shuttle-本地任务-vis：不因空车手动 jack_dir==3 误报）
 static void Rack_Falling_Check(void)     
 {
-	if((RamData.jack_pick_put == 3) || (RamData.jack_dir==3) || (RamData.hasrack && (RamData.jack_pick_put != 4))) //取货任务后或举起时
+	if((RamData.jack_pick_put == 3) || (RamData.hasrack && (RamData.jack_pick_put != 4))) //取货任务后或载货状态下
 	{
 		switch(RamData.palletSensorState)
 		{
@@ -2214,7 +2214,7 @@ unsigned char motor_jacking_cross(void)//切换至横行
 	
 	if((g_IO.Rise_F_D == 1) && (jack_F_tm>5))
 	{		
-		if((fabs(g_can_data.Jack) < 10) && (g_can_data.JackV<10))
+		if((fabs(g_can_data.Jack) < 10) && (g_can_data.JackV==0))
 		{
 			if(RamData.jack_dir != 1)
 			{
@@ -2230,8 +2230,9 @@ unsigned char motor_jacking_cross(void)//切换至横行
 					// upFlashinfo_data((unsigned char*)&FlashInfo.runH_keep-(unsigned char*)&FlashInfo.MakeTime,(unsigned char*)&FlashInfo.runH_keep,sizeof(FlashInfo.runH_keep));
 				}	
 			}
-            motor_enble(0,0x600+Jack_ID); //去使能
-            motor_run.enable_state = 0;	
+            // 对齐 shuttle-本地任务-vis：横行到位后保持使能，避免频繁断使能触发抱闸/驱动器异常
+            // motor_enble(0,0x600+Jack_ID); //去使能
+            // motor_run.enable_state = 0;
 			RamData.jack_dir = 1;		
             RamData.jack_init_flag = 1;
 			motor_run.jack_break_tm = 0;
@@ -2255,8 +2256,8 @@ unsigned char motor_jacking_cross(void)//切换至横行
 	}else
 	{
 		jack_F_tm = 0; 		
-		motor_jog(-300000,0x600+Jack_ID); //30*60 = 1800转/分钟
-		// motor_jog(-200000,0x600+Jack_ID);
+		// motor_jog(-300000,0x600+Jack_ID); //30*60 = 1800转/分钟
+		motor_jog(-200000,0x600+Jack_ID); //对齐 shuttle-本地任务-vis：1200转/分钟平稳找下限位
 	//////////////记录举升切换次数//////////////////////
 		if(RamData.jack_dir == 2) //直行切横行   RamData.P_count
 		{ 
@@ -2449,7 +2450,7 @@ unsigned char motor_jacking_front(unsigned char num)
 		motor_enble(0,0x600+Jack_ID); //去使能
 //		LOG_DEBUG("/////////////////\n");
 //		if(++motor_run.jack_break_tm>10) //刹车后延时250ms再去使能
-        // if(++motor_run.jack_break_tm>5)
+        if(++motor_run.jack_break_tm>5) //对齐 shuttle-本地任务-vis：去使能后延时250ms待抱闸锁紧
 		{
 			if(RamData.jack_dir != 2)
 			{
@@ -2521,7 +2522,7 @@ unsigned char motor_jacking_put(void)
 		if((g_can_data.JackReachPosition) && (fabs(g_can_data.Jack-Jack_J_Plus)<5000) && (g_can_data.JackV==0) )
 		{
 			motor_enble(0,0x600+Jack_ID); //去使能
-			// if(++motor_run.jack_break_tm>10) //刹车后延时250ms再去使能
+			if(++motor_run.jack_break_tm>10) //对齐 shuttle-本地任务-vis：去使能后延时500ms待抱闸锁紧
 			{
 				if(RamData.jack_dir != 3)
 				{
@@ -2970,7 +2971,7 @@ static unsigned char check_start_id()
 
 
 // 后避障命令失败时停止当前纵向任务并置雷达通信错误，避免无限重试或绕过避障。
-// 本函数只处理本次任务的安全停止，错误位由网页复位流程统一清除（对齐 shuttle-本地任务）。
+// 本函数只处理本次任务的安全停止，错误位由网页复位流程统一清除（对齐 shuttle-本地任务-vis）。
 static void StopZTaskForRadarFailure(const char* reason)
 {
 	(void)reason;
@@ -2985,8 +2986,24 @@ static void StopZTaskForRadarFailure(const char* reason)
 	LOG_ERROR("[motor_run] %s，纵向任务已停止", reason);
 }
 
+// 右避障命令失败时停止当前横向任务并置雷达通信错误，避免无避障盲跑。
+static void StopHTaskForRadarFailure(const char* reason)
+{
+	(void)reason;
+
+	pthread_mutex_lock(&RamData_mutex);
+	Err_radar_comm_timeout = 1;
+	RamData.err_total = 1;
+	RamData.taskResult = 0x03;
+	pthread_mutex_unlock(&RamData_mutex);
+	motor_run.run_begin = order_stop;
+	Motor_RunH_stop();
+	LOG_ERROR("[motor_run] %s，横向任务已停止", reason);
+}
+
 void Run_AllMotor(void)
 {
+	static unsigned char right_radar_checked = 0;
 	unsigned char ElevatorRet = 0;
 	int camera_index = 0;
 	float h_run_s_commd = 0;
@@ -3008,6 +3025,7 @@ void Run_AllMotor(void)
 	motor_run.h_run_s_commd = RamData.h_run_s_commd;
 	pthread_mutex_unlock(&RamData_mutex);
     if (motor_run.run_begin != order_stop) RssiCancelSample();
+	if (motor_run.run_begin != order_run_Cross_check1) right_radar_checked = 0;
 
     switch(motor_run.run_begin)
     {
@@ -3025,6 +3043,8 @@ void Run_AllMotor(void)
 			motor_run.RunGoZeroTm = 0;
 			RamData.loc_reverse_flag = 0;
 			scan.encode_check_state = 0;
+			// 新纵向任务起步前清除上一轮避障状态残留，避免无障碍时误等 5 秒
+			avoid_obstacle.flag = 0;
 			avoid_obstacle.first_run_flag = 0;
  
 			if(RamData.z_run_s_commd>=0){ //雷达方向-前
@@ -3036,7 +3056,7 @@ void Run_AllMotor(void)
 				// Run.run_dir_order = 1;                 
 				
 	#endif         	
-				// 当前测试车仅安装后向(ov_v_1=14967)与右向(ov_v=14966)双相机，前向无避障相机；
+				// 当前测试车仅安装后向(ov_v_1=14982)与右向(ov_v_3=14984)双相机，前向无避障相机；
 				// 			 * 后续切回四相机现场车时恢复前避障区域切换：
 				// 			if(FlashInfo.ZCollision_mode == 1)
 				// 			{
@@ -3085,7 +3105,7 @@ void Run_AllMotor(void)
 					if(camera_index < 0)
 					{
 						// 后避障服务不可用时禁止进入纵向行走，避免无限重试或绕过避障
-						StopZTaskForRadarFailure("后避障服务无响应(port=14967)");
+						StopZTaskForRadarFailure("后避障服务无响应(port=14982)");
 						break;
 					}
 					if((FlashInfo.flex_s_omore == 0 && RamData.hasrack!=1) ||\
@@ -3280,13 +3300,19 @@ void Run_AllMotor(void)
 				// 当前测试车仅后向(z_run_s_commd < 0)安装避障相机；切回四相机环境时去掉方向限制
 				if(RamData.z_run_s_commd < 0)
 				{
-					if(avoid_obstacle_run() == 0)
+					unsigned char obs_ret = avoid_obstacle_run();
+					if(obs_ret == 0)
 					{
 						avoid_obstacle.Zrun_temp_old = RamData.Zrun_s_commd_record;
 //						if(avoid_obstacle.obstacle_state != 0) 
 							CANsend.flag = 0;
 						motor_run_Z();
 						avoid_obstacle.first_run_flag = 1;
+					}
+					else if(obs_ret == 3 || Err_obstacle_Z == 1 || Err_obstacle_H == 1 || RamData.run_begin == order_stop)
+					{
+						// 避障报警或雷达故障停车后同步置停止态，避免末尾被 motor_run.run_begin 覆盖回运行态
+						motor_run.run_begin = order_stop;
 					}
 				}else
 				{
@@ -3334,6 +3360,8 @@ void Run_AllMotor(void)
 			motor_run.RunGoZeroTm = 0;
 			RamData.loc_reverse_flag = 0;
 			scan.encode_check_state = 0;
+			// 新横向任务起步前清除上一轮避障状态残留，避免无障碍时误等 5 秒
+			avoid_obstacle.flag = 0;
 			avoid_obstacle.first_run_flag = 0;
             
 			if(RamData.h_run_s_commd>0){ //雷达方向-右
@@ -3342,6 +3370,19 @@ void Run_AllMotor(void)
 			}else{ 					//雷达方向-左
 				avoid_obstacle.dir = TF_left_F;
 				// RunH.run_dir_order = 1;
+			}
+
+			// 向右横行且启用避障时，发车前探活一次右避障服务(port=14984)，无响应直接拒发车
+			if (RamData.h_run_s_commd > 0 && FlashInfo.HCollision_mode == 1 && !right_radar_checked)
+			{
+				camera_index = Get_Zone_Index(UDP_PORT_RIGHT);
+				LOG_DEBUG("右避障索引: %d\n", camera_index);
+				if (camera_index < 0)
+				{
+					StopHTaskForRadarFailure("右避障服务无响应(port=14984)");
+					break;
+				}
+				right_radar_checked = 1;
 			}
 
 			if(1 == motor_jacking_cross())//不是横行状态，需要顶升切换
@@ -3403,13 +3444,19 @@ void Run_AllMotor(void)
 			{
 				if(FlashInfo.HCollision_mode == 1) //开避障
 				{       
-					if(avoid_obstacle_run() == 0)
+					unsigned char obs_ret = avoid_obstacle_run();
+					if(obs_ret == 0)
 					{
 						avoid_obstacle.Zrun_temp_old = RamData.Hrun_s_commd_record;
 //						if(avoid_obstacle.obstacle_state != 0) 
 							CANsend.flag = 0;
 						motor_run_H();
 						avoid_obstacle.first_run_flag = 1;
+					}
+					else if(obs_ret == 3 || Err_obstacle_Z == 1 || Err_obstacle_H == 1 || RamData.run_begin == order_stop)
+					{
+						// 避障报警或雷达故障停车后同步置停止态，避免末尾被 motor_run.run_begin 覆盖回运行态
+						motor_run.run_begin = order_stop;
 					}
 				}else                              //不开避障
 				{

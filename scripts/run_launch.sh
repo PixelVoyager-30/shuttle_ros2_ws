@@ -101,7 +101,7 @@ if [ -n "$PORT_5000_PID" ]; then
     sleep 1
 fi
 
-# 按需拉起外部避障服务（默认仅启 ov_v / ov_v_1；传入 enable_core:=false 则跳过避障进程）
+# 按需拉起外部避障服务（默认启用后向 ov_v_1=14982 与右向 ov_v_3=14984；传入 enable_core:=false 则跳过避障进程）
 SKIP_OV=false
 for arg in "$@"; do
     if [ "$arg" = "enable_core:=false" ]; then
@@ -111,8 +111,12 @@ done
 
 if [ "$SKIP_OV" = false ]; then
     OV_FAILED=0
-    start_ov_instance "ov_v"   "${OV_V_DIR}"   || OV_FAILED=1
-    start_ov_instance "ov_v_1" "${OV_V_1_DIR}" || OV_FAILED=1
+    if [ "${ENABLE_OV_V}" = "true" ]; then
+        start_ov_instance "ov_v" "${OV_V_DIR}" || OV_FAILED=1
+    fi
+    if [ "${ENABLE_OV_V_1}" = "true" ]; then
+        start_ov_instance "ov_v_1" "${OV_V_1_DIR}" || OV_FAILED=1
+    fi
     if [ "${ENABLE_OV_V_2}" = "true" ]; then
         start_ov_instance "ov_v_2" "${OV_V_2_DIR}" || OV_FAILED=1
     fi
@@ -123,8 +127,10 @@ if [ "$SKIP_OV" = false ]; then
     if [ "${OV_FAILED}" -ne 0 ]; then
         if [ "${REQUIRE_OV_READY}" = "true" ]; then
             echo "[run_launch] 错误: 避障服务未全部就绪，停止本次启动（纯软件联调可设 REQUIRE_OV_READY=false 或传 enable_core:=false）" >&2
-            echo "  ov_v 目录:   ${OV_V_DIR}" >&2
-            echo "  ov_v_1 目录: ${OV_V_1_DIR}" >&2
+            if [ "${ENABLE_OV_V}" = "true" ]; then echo "  ov_v 目录:   ${OV_V_DIR}" >&2; fi
+            if [ "${ENABLE_OV_V_1}" = "true" ]; then echo "  ov_v_1 目录: ${OV_V_1_DIR}" >&2; fi
+            if [ "${ENABLE_OV_V_2}" = "true" ]; then echo "  ov_v_2 目录: ${OV_V_2_DIR}" >&2; fi
+            if [ "${ENABLE_OV_V_3}" = "true" ]; then echo "  ov_v_3 目录: ${OV_V_3_DIR}" >&2; fi
             bash "${SCRIPT_DIR}/stop_ros2.sh" --ov-only || true
             exit 1
         else

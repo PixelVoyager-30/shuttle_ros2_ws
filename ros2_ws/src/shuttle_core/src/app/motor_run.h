@@ -3,7 +3,8 @@
 
 
 
-#define straight_sensor 1 //直行位置有接近开关，速度模式走
+// 测试车无直行中限位接近开关，走位置模式(flex_SD*10000)；盛央现场车装有中限位开关时取消注释
+// #define straight_sensor 1 //直行位置有接近开关，速度模式走
 
 
 

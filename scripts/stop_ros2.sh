@@ -7,23 +7,10 @@ SHUTTLE_PROJECT_DIR="$( cd "$SCRIPT_DIR/.." && pwd )"
 SHUTTLE_ROS2_WS="${SHUTTLE_ROS2_WS:-${SHUTTLE_PROJECT_DIR}/ros2_ws}"
 SHUTTLE_WORK_DIR="${SHUTTLE_WORK_DIR:-${SHUTTLE_PROJECT_DIR}/runtime}"
 
-_resolve_ov_dir() {
-    local sub="$1"
-    if [ -d "${SHUTTLE_WORK_DIR}/${sub}" ]; then
-        echo "${SHUTTLE_WORK_DIR}/${sub}"
-    elif [ -d "${SHUTTLE_PROJECT_DIR}/${sub}" ]; then
-        echo "${SHUTTLE_PROJECT_DIR}/${sub}"
-    else
-        echo "/home/linux/linux_shuttle/${sub}"
-    fi
-}
-
-OV_V_DIR="${OV_V_DIR:-$(_resolve_ov_dir ov_v)}"
-OV_V_1_DIR="${OV_V_1_DIR:-$(_resolve_ov_dir ov_v_1)}"
-OV_V_2_DIR="${OV_V_2_DIR:-$(_resolve_ov_dir ov_v_2)}"
-OV_V_3_DIR="${OV_V_3_DIR:-$(_resolve_ov_dir ov_v_3)}"
-ENABLE_OV_V_2="${ENABLE_OV_V_2:-false}"
-ENABLE_OV_V_3="${ENABLE_OV_V_3:-false}"
+OV_V_DIR="${OV_V_DIR:-/home/linux/linux_shuttle/ov_v}"
+OV_V_1_DIR="${OV_V_1_DIR:-/home/linux/linux_shuttle/ov_v_1}"
+OV_V_2_DIR="${OV_V_2_DIR:-/home/linux/linux_shuttle/ov_v_2}"
+OV_V_3_DIR="${OV_V_3_DIR:-/home/linux/linux_shuttle/ov_v_3}"
 
 PID_FILE="${SHUTTLE_WORK_DIR}/.ros2_launch.pid"
 OV_ONLY=false
@@ -34,8 +21,23 @@ fi
 stop_ov_instance() {
     local name="$1"
     local dir="$2"
+    [ ! -d "$dir" ] && return 0
     local target_dir
     target_dir=$(readlink -f "${dir}" 2>/dev/null || echo "${dir%/}")
+    # 仅在该目录确有运行中的 SynConfig / ArmEntry 时再调用停止脚本
+    local has_proc=0
+    local proc pid cwd
+    for proc in SynConfig ArmEntry; do
+        for pid in $(pgrep -x "$proc" 2>/dev/null || true); do
+            cwd=$(readlink -f "/proc/${pid}/cwd" 2>/dev/null || true)
+            if [ "$cwd" = "${target_dir}" ] || [ "$cwd" = "${target_dir}/bin" ]; then
+                has_proc=1
+                break 2
+            fi
+        done
+    done
+    [ "$has_proc" -eq 0 ] && return 0
+
     if [ -f "${dir}/run_dis_stop.sh" ]; then
         echo "调用 ${name}/run_dis_stop.sh ..."
         bash "${dir}/run_dis_stop.sh" 2>/dev/null || true
@@ -104,10 +106,10 @@ if [ "$OV_ONLY" = false ]; then
     done
 fi
 
-# 4. 停止外部避障进程（默认仅停 ov_v / ov_v_1；四相机环境设 ENABLE_OV_V_2/3=true）
+# 4. 停止外部避障进程（遍历全部 4 个目录，安全清理任何仍在运行的 ov_v* 实例）
 stop_ov_instance "ov_v"   "${OV_V_DIR}"
 stop_ov_instance "ov_v_1" "${OV_V_1_DIR}"
-[ "${ENABLE_OV_V_2}" = "true" ] && stop_ov_instance "ov_v_2" "${OV_V_2_DIR}"
-[ "${ENABLE_OV_V_3}" = "true" ] && stop_ov_instance "ov_v_3" "${OV_V_3_DIR}"
+stop_ov_instance "ov_v_2" "${OV_V_2_DIR}"
+stop_ov_instance "ov_v_3" "${OV_V_3_DIR}"
 
 echo "所有服务已停止"

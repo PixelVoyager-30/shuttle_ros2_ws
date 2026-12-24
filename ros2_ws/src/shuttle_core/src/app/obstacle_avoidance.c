@@ -74,64 +74,34 @@ unsigned char Anti_Run(float run_s_commd,float CANRun,float ChangeDistance)
             Bz_delay5=0;
         }
 
-		//第一次启动，检查前方货位
-		if(avoid_obstacle.first_run_flag==0)
-		{
-			//载货时检测
-			if((FlashInfo.flex_s_omore == 0 && RamData.hasrack==1) ||\
-               (FlashInfo.flex_s_omore == 1 && (RamData.jack_dir == 3))   
-			)
-			{
-				if(Dist_temp<1000) //一米内有障碍物
-				{
-					LOG_INFO("Err_obstacle_Z:avoid_obstacle.first_run_flag=%d  avoid_obstacle.dist_mm=%d",avoid_obstacle.first_run_flag,Dist_temp);
-					if(RamData.run_begin == order_run_front)
-					{					
-						Err_obstacle_Z=1;
-					}
-					else
-					{
-						Err_obstacle_H=1;
-					}
-					
-					Alarm_state = 1;
-					RamData.run_begin = order_stop;
-					WCS_Ack(1);			
-					motor_stop(2,ZrunID); 
-				}else
-				{
-					// avoid_obstacle.first_run_flag=1;
-				}
-			}
-
-		}
-
-
-//小于35cm报警		
-		if(Dist_temp<=450 &&  Dist_temp>=400)
+		// 急停区：距离<=400mm 或避障相机直接输出急停(io_result==2)（对齐 shuttle-本地任务-vis）
+		if(Dist_temp<=400 || g_distance_data.io_result==2)
 		{
             Bz_delay3 = 0;
             Bz_delay6=0;
             avoid_obstacle.contine_run_time = 0;
-		
-			// if(avoid_obstacle.first_run_flag==0)
-			// {							
-			// 	LOG_INFO("Err_obstacle_Z:avoid_obstacle.first_run_flag=%d  avoid_obstacle.dist_mm=%d",avoid_obstacle.first_run_flag,Dist_temp);
-			// 	if(RamData.run_begin == order_run_front)
-			// 	{					
-			// 		Err_obstacle_Z=1;
-			// 	}
-			// 	else
-			// 	{
-			// 		Err_obstacle_H=1;
-			// 	}
-				
-			// 	Alarm_state = 1;
-			// 	RamData.run_begin = order_stop;
-			// 	WCS_Ack(1);			
-			// 	motor_stop(2,ZrunID); 
-			// }
 
+			if(avoid_obstacle.first_run_flag==0)
+			{
+				LOG_INFO("Err_obstacle_Z:avoid_obstacle.first_run_flag=%d  avoid_obstacle.dist_mm=%d",avoid_obstacle.first_run_flag,Dist_temp);
+				motor_stop(2,ZrunID);
+				if(RamData.run_begin == order_run_front)
+				{
+					Err_obstacle_Z=1;
+				}
+				else
+				{
+					Err_obstacle_H=1;
+				}
+				Alarm_state = 1;
+				RamData.run_begin = order_stop;
+				WCS_Ack(1);
+				return 1;
+			}
+
+			// 运行中进入急停区先立即刹停，防止在 1s 报警确认期间继续滑行撞击
+			motor_stop(2,ZrunID);
+			avoid_obstacle.flag = 1;
 			if(++Bz_delay2>20)//1s
 			{
 				Bz_delay2=0;							
@@ -140,114 +110,93 @@ unsigned char Anti_Run(float run_s_commd,float CANRun,float ChangeDistance)
 				if(RamData.run_begin == order_run_front)
 				{
 					Err_obstacle_Z=1;
-					LOG_ERROR("Err_obstacle_Z=1,avoid_obstacle.dist_mm=%d",Dist_temp);
+					LOG_ERROR("Err_obstacle_Z=1, dist_mm=%d, io=%d", Dist_temp, (int)g_distance_data.io_result);
 				}
 				else
 				{
 					Err_obstacle_H=1;
-					LOG_ERROR("Err_obstacle_H=1,avoid_obstacle.dist_mm=%d",Dist_temp);
+					LOG_ERROR("Err_obstacle_H=1, dist_mm=%d, io=%d", Dist_temp, (int)g_distance_data.io_result);
 				}
 				
 				Alarm_state = 1;
 				RamData.run_begin = order_stop;
 				WCS_Ack(1);
-				
-	
 				return 1;
 			} 			
 		}
-//距离大于60cm
-		if(Dist_temp >= 800 && Dist_temp<4000)
+		// 减速区：800~4000mm（与急停区互斥，避免 io_result==2 且距离>=800mm 时清零 Bz_delay2）
+		else if(Dist_temp >= 800 && Dist_temp<4000)
 		{
-			Bz_delay2 = 0; //35计时清零
-//			Bz_delay4 = 0;
+			Bz_delay2 = 0; //急停计时清零
 			Bz_delay6 = 0;
 			if(run_s_commd>=0) 
 			{								
-//				Zrun_temp= (ChangeDistance)+(avoid_obstacle.dist_mm-500);  //避撞距离 	障碍物前30cm	450	
-                Zrun_temp= (ChangeDistance)+(Dist_temp-650);  //避撞距离 	障碍物前30cm	450	
+                Zrun_temp= (ChangeDistance)+(Dist_temp-650);  //避撞距离，目标停在障碍物前 650mm
 			}
 			else if(run_s_commd<0)
 			{								
-//				Zrun_temp= (ChangeDistance)-(avoid_obstacle.dist_mm-500);  //避撞距离 	
-                Zrun_temp= (ChangeDistance)-(Dist_temp-650);  //避撞距离 							
+                Zrun_temp= (ChangeDistance)-(Dist_temp-650);  //避撞距离，目标停在障碍物前 650mm
 			}
             if(RamData.run_begin == order_run_front)        //直行
             {
-                if(fabs(Zrun_temp) > (fabs(RamData.Zrun_s_commd_record) + 300))  return 0; //计算避障位移大于上位命令+1米，舍弃
+                if(fabs(Zrun_temp) > (fabs(RamData.Zrun_s_commd_record) + 300))  return 0; //计算避障位移大于上位命令+300mm，舍弃
                 
 			}else if(RamData.run_begin == order_run_Cross)  //横行
             {
-                if(fabs(Zrun_temp) > (fabs(RamData.Hrun_s_commd_record) + 300))  return 0; //计算避障位移大于上位命令+1米，舍弃
+                if(fabs(Zrun_temp) > (fabs(RamData.Hrun_s_commd_record) + 300))  return 0; //计算避障位移大于上位命令+300mm，舍弃
             }
-			if(fabs(avoid_obstacle.Zrun_temp_old - Zrun_temp) > 100) //变速距离大于30mm才变速,避免雷达跳动值
+			if(fabs(avoid_obstacle.Zrun_temp_old - Zrun_temp) > 100) //变速距离大于100mm才变速，避免抖动
 			{
                 
-				if(++Bz_delay3>5) //250ms后
+				if(++Bz_delay3>2) //150ms 防抖
 				{
                     if(RamData.run_begin == order_run_front)        //直行   
                     {
                         if(fabs(Zrun_temp) < (fabs(g_can_data.Zrun) + 50))
                         {
-							LOG_ERROR("Zrun_temp<g_can_data.Zrun,Zrun_temp=%f  g_can_data.Zrun=%f\n",Zrun_temp,g_can_data.Zrun);
-
-                            if(Zrun_temp > 0)
-							{
-								Zrun_temp = g_can_data.Zrun+50;
-							}else
-							{
-								Zrun_temp = g_can_data.Zrun-50;
-							}
+							LOG_ERROR("Zrun_temp<g_can_data.Zrun, Zrun_temp=%.1f, Zrun=%.1f", Zrun_temp, g_can_data.Zrun);
+                            Zrun_temp = (run_s_commd >= 0) ? (g_can_data.Zrun + 50) : (g_can_data.Zrun - 50);
                         }
                     }else if(RamData.run_begin == order_run_Cross)  //横行
                     {
                         if(fabs(Zrun_temp) < (fabs(g_can_data.Hrun) + 50))
                         {
-                            if(Zrun_temp > 0)
-							{
-								Zrun_temp = g_can_data.Hrun+50;
-							}else
-							{
-								Zrun_temp = g_can_data.Hrun-50;
-							}
-                            
+                            LOG_ERROR("Zrun_temp<g_can_data.Hrun, Zrun_temp=%.1f, Hrun=%.1f", Zrun_temp, g_can_data.Hrun);
+                            Zrun_temp = (run_s_commd >= 0) ? (g_can_data.Hrun + 50) : (g_can_data.Hrun - 50);
                         }                
                     }                    
                     
-                    // if( ( fabs(Zrun_temp)-fabs(avoid_obstacle.Zrun_temp_old) ) >100 ) //避障值变大，5s后再动
-                    // {
-                    //     if(++avoid_obstacle.contine_run_time<50)
-                    //     {
-                    //         LOG_DEBUG("wait 5s \n");
-                    //         return 1;
-                    //     }
-                        
-                    // }
                     avoid_obstacle.contine_run_time = 0;
 					Bz_delay3 = 0;
 					Bz_delay4 = 0;
 					avoid_obstacle.Zrun_temp_old = Zrun_temp;
                     LOG_INFO("避障距离-Zrun_temp=%f  avoid_obstacle.dist_mm=%d CANRun=%f!!!\n",avoid_obstacle.Zrun_temp_old,avoid_obstacle.dist_mm,CANRun);
 					CANsend.flag=0;
-					LS_ModeTwo(FlashInfo.run_a1,FlashInfo.run_a2,FlashInfo.run_Vmax,Zrun_temp, ZrunID);
+					// 按直行/横行分别采用对应配置加减速度与速度上限
+					if(RamData.run_begin == order_run_front)
+					{
+						LS_ModeTwo(FlashInfo.run_a1,FlashInfo.run_a2,FlashInfo.run_Vmax,Zrun_temp, ZrunID);
+					}else
+					{
+						LS_ModeTwo(FlashInfo.runH_a1,FlashInfo.runH_a2,FlashInfo.runH_Vmax,Zrun_temp, ZrunID);
+					}
 					avoid_obstacle.flag = 1; 
                     return 1;
 				}							
 			}else{ //避障中
 				FreeNow();
-				if(++Bz_delay4>3000) //50ms*20=1s  20=1s   3min = 180s 180*20=3600 //超过3分钟报警
+				if(++Bz_delay4>3000) //50ms*3000=150s 报警
 				{
-					// LOG_INFO("Err_obstacle_Z: same distance\n");
 					Bz_delay4 = 0;
 					if(RamData.run_begin == order_run_front)
 					{
 						Err_obstacle_Z=1;
-						LOG_INFO("Err_obstacle_Z: same distance for 1min\n");
+						LOG_INFO("Err_obstacle_Z: same distance timeout\n");
 					}
 					else
 					{
 						Err_obstacle_H=1;
-						LOG_INFO("Err_obstacle_H: same distance for 1min\n");
+						LOG_INFO("Err_obstacle_H: same distance timeout\n");
 					}
 					motor_stop(2,ZrunID);	
 					RamData.runtestflag = 1;
@@ -258,13 +207,15 @@ unsigned char Anti_Run(float run_s_commd,float CANRun,float ChangeDistance)
 				
 			}
 
-		}else if(Dist_temp>350 && Dist_temp<700) //350-600mm间
+		}else if(Dist_temp>400 && Dist_temp<800) //400-800mm间（消除原700-799mm死区）
 		{
             Bz_delay3=0;
 			Bz_delay2 = 0;
-			if(++Bz_delay4>1200) //120*50*50=6000ms=6*50s=300s //超过5分钟报警
+			FreeNow1();
+			if(++Bz_delay4>1200) //60s 仍未清除则报警
 			{
 				Bz_delay4 = 0;
+				motor_stop(2,ZrunID);
 				if(RamData.run_begin == order_run_front)
 				{
 					Err_obstacle_Z=1;
@@ -277,9 +228,11 @@ unsigned char Anti_Run(float run_s_commd,float CANRun,float ChangeDistance)
 				RamData.run_begin = order_stop;
 				WCS_Ack(1);
 			}
-            if(++Bz_delay6 > 40) //2s
+            // 150ms 防抖后立即刹停等待，避免等待 2s 撞击障碍物
+            if(++Bz_delay6 > 3)
             {
                 motor_stop(2,ZrunID);
+                avoid_obstacle.flag = 1;
             }
 			RamData.runtestflag = 2;			
 		}	
@@ -338,15 +291,15 @@ unsigned char Anti_Run(float run_s_commd,float CANRun,float ChangeDistance)
         LOG_DEBUG("avoid_obstacle.dist_mm=%d\n",avoid_obstacle.dist_mm);
 #endif  
 
-    if((avoid_obstacle.obstacle_state == 0) || (avoid_obstacle.first_run_flag == 0 && avoid_obstacle.dist_mm >1000)) //避障结束或第一次行走是直接返回
+    if((avoid_obstacle.obstacle_state == 0) || (avoid_obstacle.first_run_flag == 0 && avoid_obstacle.dist_mm > 1000 && g_distance_data.io_result != 2)) //避障结束或第一次行走(>1m且非急停区)直接返回
     {
         return 0;
     }  
-    if((RamData.run_begin == order_run_front) && (fabs(g_can_data.Zrun) > fabs(RamData.z_run_s_commd) - 800) )
+    if((RamData.run_begin == order_run_front) && (fabs(g_can_data.Zrun) > fabs(RamData.z_run_s_commd) - 500) )
 	{
 		return 0;
 	}
-	if((RamData.run_begin == order_run_Cross) && (fabs(g_can_data.Hrun ) > fabs(RamData.h_run_s_commd) - 800) )
+	if((RamData.run_begin == order_run_Cross) && (fabs(g_can_data.Hrun ) > fabs(RamData.h_run_s_commd) - 500) )
 	{
 		return 0;
 	}

@@ -25,7 +25,6 @@ static unsigned char last_location = 2;
 static unsigned char last_mode = 2;
 static unsigned char last_reset = 2;
 static unsigned char last_run_all_map = 2;
-static unsigned char last_activate = 2;
 
 // web定位状态
 // static unsigned char RamData.web_location = 0;
@@ -38,7 +37,7 @@ static unsigned char alarmflag = 0;
 
 // 点动计数器（网络超时保护）
 static int press_count = 0;
-#define PRESS_TIMEOUT 1200  // 12000 * 50ms = 60 000ms 网络超时
+#define PRESS_TIMEOUT 150  // 150 * 50ms = 7500ms 网络超时（对齐 shuttle-本地任务-vis）
 
 unsigned char app_show_data[SHOW_DATA_SIZE] = {0};
 
@@ -337,7 +336,7 @@ static void process_Sforward_action(void)
 
             // 网络超时保护
             if (++press_count >= PRESS_TIMEOUT) {
-//                press_count = 0;
+                press_count = 0;
                 RamData.run_begin = 0;
                 app_show_data[12] = 0;
                 Motor_RunZ_stop();
@@ -423,7 +422,7 @@ static void process_Sback_action(void)
 
             // 网络超时保护
             if (++press_count >= PRESS_TIMEOUT) {
-//                press_count = 0;
+                press_count = 0;
                 RamData.run_begin = 0;
                 app_show_data[13] = 0;
                 Motor_RunZ_stop();
@@ -496,7 +495,7 @@ static void process_Cleft_action(void)
 
             // 网络超时保护
             if (++press_count >= PRESS_TIMEOUT) {
-//                press_count = 0;
+                press_count = 0;
                 RamData.run_begin = 0;
                 app_show_data[14] = 0;
                 Motor_RunH_stop();
@@ -568,7 +567,7 @@ static void process_Cright_action(void)
 
             // 网络超时保护
             if (++press_count >= PRESS_TIMEOUT) {
-//                press_count = 0;
+                press_count = 0;
                 RamData.run_begin = 0;
                 app_show_data[15] = 0;
                 Motor_RunH_stop();
@@ -953,33 +952,29 @@ void show_jack_position()
 
 void process_activate_action(void)
 {
-    if (g_web_data.activate != last_activate) 
+    // 对齐 shuttle-本地任务-vis：去掉 last_activate 边沿锁死，避免急停或初次未就绪后无法重新激活
+    switch (g_web_data.activate)
     {
-        last_activate = g_web_data.activate;
-    
-        switch (g_web_data.activate)
-        {
-            case 0:
-                app_show_data[31] = 0;
-                break;
-            case 1:
-                if (activate_flag == 0)
-                {
-                    activate_flag = 1;
-                    motor_can_wakeup();
-                    usleep(5000);
-                    motor_enble(1, ZrunID);
-                    usleep(5000);
-                    motor_enble(1, HrunID);
-                    usleep(5000);
-                    motor_enble(1, JackID);
-                    LOG_DEBUG("执行activate\n");
-                }
-                //app_show_data[31] = 1;
-                break;
-            default:
-                break;
-        }
+        case 0:
+            app_show_data[31] = 0;
+            break;
+        case 1:
+            if (activate_flag == 0)
+            {
+                activate_flag = 1;
+                motor_can_wakeup();
+                usleep(5000);
+                motor_enble(1, ZrunID);
+                usleep(5000);
+                motor_enble(1, HrunID);
+                usleep(5000);
+                motor_enble(1, JackID);
+                LOG_DEBUG("执行activate\n");
+            }
+            // app_show_data[31] = 1;
+            break;
+        default:
+            break;
     }
 
 }
@@ -1032,6 +1027,8 @@ void process_run_all_map_action(void)
 
 static void Updata_Show_Data(void)
 {
+    int actual_web_mode;
+
     //激活
     if(g_can_data.Zrunenable && g_can_data.Jackenable && activate_flag==1)
     {
@@ -1052,6 +1049,12 @@ static void Updata_Show_Data(void)
     app_show_data[97] = g_scan_data.z/100+0x30;
     app_show_data[98] = g_scan_data.z/10+0x30;
     app_show_data[99] = g_scan_data.z%10+0x30;
+
+    // 每周期按真实 web_mode 同步网页模式显示，避免异常降手动后仍显示“自动”
+    pthread_mutex_lock(&RamData_mutex);
+    actual_web_mode = (RamData.web_mode == 1) ? 1 : 0;
+    pthread_mutex_unlock(&RamData_mutex);
+    app_show_data[30] = (unsigned char)actual_web_mode;
 
     //报给热力图的坐标和遍历标志位
     app_show_data[100] = RamData.TP_target_point[0];
@@ -1648,6 +1651,7 @@ void process_web_control(void)
          pthread_mutex_lock(&RamData_mutex);
          RamData.run_begin = 0;  // order_stop 
          RamData.web_mode = 0;
+         RamData.run_mode = 0;
          pthread_mutex_unlock(&RamData_mutex);        
          Err_movestop = 1;
          Err_MotoAct = 1;
@@ -1658,13 +1662,11 @@ void process_web_control(void)
         //  Motor_RunH_stop();
         //  motor_jacking_stop();
 
-         process_mode_action();
-
-
-         // 强制取消激活，防止急停后仍被激活
-        //  g_web_data.activate = 0;
+         // 强制取消激活并同步模式边沿，确保解除急停后可重新激活并切回自动（对齐 shuttle-本地任务-vis）
+         g_web_data.activate = 0;
          app_show_data[31] = 0;
          activate_flag = 0;
+         last_mode = 0;
          g_can_data.Zrunenable = 0;
          g_can_data.Jackenable = 0;
 
