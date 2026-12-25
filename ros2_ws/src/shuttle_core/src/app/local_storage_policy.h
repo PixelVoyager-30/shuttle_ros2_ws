@@ -14,6 +14,12 @@ static inline int LocalStorage_IsOutboundTask(const char* task_id)
     return task_id && strncmp(task_id, "OUT", 3) == 0;
 }
 
+// 判断是否为空车点对点移动任务（MOV 前缀，不取放货、不占储位）。
+static inline int LocalStorage_IsMoveOnlyTask(const char* task_id)
+{
+    return task_id && strncmp(task_id, "MOV", 3) == 0;
+}
+
 // 仅按交接点策略判断点位能否作为普通储位（入库不选交接点）。
 static inline int LocalStorage_CanStoreByPolicy(int x, int y, int z)
 {

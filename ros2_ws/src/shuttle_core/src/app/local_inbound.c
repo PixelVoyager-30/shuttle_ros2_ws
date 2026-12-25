@@ -11,6 +11,7 @@
 
 #include "local_inbound.h"
 
+#include <errno.h>
 #include <limits.h>
 #include <stdio.h>
 #include <string.h>
@@ -48,6 +49,7 @@ extern int fsync(int fd);
 #define SKU_RUNNING "执行中"
 #define SKU_STORED "已存储"
 #define SKU_FAILED "失败"
+#define SKU_SEGMENT_MOVE "移动"
 #define OUTBOUND_POINT "1/1/1"
 
 #define TASK_PENDING "未完成"
@@ -296,13 +298,31 @@ static int ReadSkuTable(const char* path, SkuTable* table, char* error, size_t e
             fclose(fp);
             return 0;
         }
-        // Step 3：待入库行不能有终点；已存储行可清空终点来发起出库。
+        // Step 3：待入库行不能有终点；空车移动行需填写合法终点；已存储行可清空终点发起出库。
         if (strcmp(row->status, SKU_PENDING) == 0)
         {
-            if (row->target_point[0] || row->task_id[0] ||
-                strcmp(row->current_segment, "入库点") != 0)
+            if (strcmp(row->current_segment, "入库点") == 0)
             {
-                snprintf(error, error_size, "未分配SKU必须是未填写终点和任务号的入库记录");
+                if (row->target_point[0] || row->task_id[0])
+                {
+                    snprintf(error, error_size, "未分配入库SKU不能提前填写终点或任务号");
+                    fclose(fp);
+                    return 0;
+                }
+            }
+            else if (strcmp(row->current_segment, SKU_SEGMENT_MOVE) == 0)
+            {
+                InboundPoint move_target;
+                if (!ParsePoint(row->target_point, &move_target) || row->task_id[0])
+                {
+                    snprintf(error, error_size, "未分配移动任务必须填写合法终点且任务号留空");
+                    fclose(fp);
+                    return 0;
+                }
+            }
+            else
+            {
+                snprintf(error, error_size, "未分配SKU的位置段必须是“入库点”或“移动”");
                 fclose(fp);
                 return 0;
             }
@@ -447,11 +467,11 @@ static int ReadBusinessTasks(const char* path, BusinessTaskTable* table)
     FILE* fp;
     char line[LOCAL_INBOUND_LINE_MAX];
 
-    // Step 1：检查任务表头是否与当前格式一致。
+    // Step 1：检查任务表头是否与当前格式一致（文件尚未创建时视为空表）。
     memset(table, 0, sizeof(*table));
     fp = fopen(path, "r");
     if (!fp)
-        return 0;
+        return errno == ENOENT ? 1 : 0;
     if (!fgets(line, sizeof(line), fp))
     {
         fclose(fp);
@@ -548,7 +568,7 @@ failed:
     return 0;
 }
 
-// 给一个主任务建四个子任务；已经有完整四条时什么都不做，可以重复调用。
+// 给一个主任务建子任务（IN/OUT 为 4 条，MOV 空车移动为 2 条）；已完整存在时直接复用。
 // task_data.csv也是规划器的唯一任务来源。
 static int EnsureBusinessTaskRows(const char* path, const SkuRow* sku)
 {
@@ -556,14 +576,27 @@ static int EnsureBusinessTaskRows(const char* path, const SkuRow* sku)
     BusinessTaskTable table;
     size_t index;
     int found = 0;
+    int is_move = LocalStorage_IsMoveOnlyTask(sku->task_id);
+    int expected_rows = is_move ? 2 : 4;
+    InboundPoint start;
     InboundPoint target;
 
-    // 已分配SKU也会进入这里复用或重建四步任务，必须先检查交接点与数据库 location=1 约束，
-    // 避免旧分配或手工编辑绕过 ChooseNearestStorage 规则；OUT 仍可向交接点卸货。
+    if (!ParsePoint(sku->start_point, &start) ||
+        !ParsePoint(sku->target_point, &target))
+        return 0;
+
+    if (is_move)
     {
+        // 空车移动允许停在同层任意合法地图点（含转弯板、通道、交接点），不检查储位约束。
+        if (start.z != target.z)
+            return 0;
+    }
+    else
+    {
+        // 已分配入/出库SKU也会进入这里复用或重建四步任务，必须先检查交接点与数据库 location=1 约束，
+        // 避免旧分配或手工编辑绕过 ChooseNearestStorage 规则；OUT 仍可向交接点卸货。
         int target_location = 0;
-        if (!ParsePoint(sku->target_point, &target) ||
-            !LocalStorage_CanDropByPolicy(sku->task_id, target.x, target.y, target.z))
+        if (!LocalStorage_CanDropByPolicy(sku->task_id, target.x, target.y, target.z))
             return 0;
         if (!(LocalStorage_IsOutboundTask(sku->task_id) &&
               LocalTaskConfig_IsHandoverPoint(target.x, target.y, target.z)))
@@ -578,19 +611,19 @@ static int EnsureBusinessTaskRows(const char* path, const SkuRow* sku)
         }
     }
 
-    // Step 1：正好四条就直接返回；一条没有才新建，数量不对不敢乱补。
+    // Step 1：数量正好匹配就直接返回；一条没有才新建，数量不对不敢乱补。
     if (!ReadBusinessTasks(path, &table))
         return 0;
     for (index = 0; index < table.count; ++index)
         if (strcmp(table.rows[index].parent_task_id, sku->task_id) == 0)
             ++found;
-    if (found == 4)
+    if (found == expected_rows)
         return 1;
-    if (found != 0 || table.count + 4 > LOCAL_INBOUND_MAX_TASK_ROWS)
+    if (found != 0 || table.count + (size_t)expected_rows > LOCAL_INBOUND_MAX_TASK_ROWS)
         return 0;
 
-    // Step 2：按移动、取货、移动、放货的顺序建四条子任务。
-    for (index = 0; index < 4; ++index)
+    // Step 2：MOV 建 2 条空车移动子任务（AUTO->A、A->B）；IN/OUT 建 4 条取放货子任务。
+    for (index = 0; index < (size_t)expected_rows; ++index)
     {
         BusinessTaskRow* row = &table.rows[table.count++];
         char suffix[8];
@@ -604,11 +637,25 @@ static int EnsureBusinessTaskRows(const char* path, const SkuRow* sku)
         CopyText(row->pallet_id, sizeof(row->pallet_id), sku->pallet_id);
         CopyText(row->device, sizeof(row->device), "穿梭板");
         CopyText(row->task_type, sizeof(row->task_type),
-                 strncmp(sku->task_id, "OUT", 3) == 0 ? "出库" : "入库");
-        CopyText(row->task_category, sizeof(row->task_category), categories[index]);
+                 is_move ? "移动" : (strncmp(sku->task_id, "OUT", 3) == 0 ? "出库" : "入库"));
+        CopyText(row->task_category, sizeof(row->task_category),
+                 is_move ? "移动" : categories[index]);
         row->sequence_no = (int)index + 1;
         // 每条子任务各自记录起点和终点，方便在业务表里查。
-        if (index == 0)
+        if (is_move)
+        {
+            if (index == 0)
+            {
+                CopyText(row->start_point, sizeof(row->start_point), "AUTO");
+                CopyText(row->target_point, sizeof(row->target_point), sku->start_point);
+            }
+            else
+            {
+                CopyText(row->start_point, sizeof(row->start_point), sku->start_point);
+                CopyText(row->target_point, sizeof(row->target_point), sku->target_point);
+            }
+        }
+        else if (index == 0)
         {
             CopyText(row->start_point, sizeof(row->start_point), "AUTO");
             CopyText(row->target_point, sizeof(row->target_point), sku->start_point);
@@ -633,11 +680,12 @@ static int EnsureBusinessTaskRows(const char* path, const SkuRow* sku)
     return WriteBusinessTasks(path, &table);
 }
 
-// 把四个子任务的状态合成主任务状态，供上面判断该执行、已完成还是失败。
+// 把子任务状态合成主任务状态（MOV 为 2 条，IN/OUT 为 4 条），供上层判断执行、完成还是失败。
 static int GetBusinessTaskStatus(const char* path, const char* parent_task_id,
                                  char* status, size_t status_size)
 {
     BusinessTaskTable table;
+    int expected_children = LocalStorage_IsMoveOnlyTask(parent_task_id) ? 2 : 4;
     int seen[4] = {0};
     int completed = 0;
     int running = 0;
@@ -646,7 +694,7 @@ static int GetBusinessTaskStatus(const char* path, const char* parent_task_id,
 
     if (!ReadBusinessTasks(path, &table))
         return 0;
-    // 找出这个主任务下的子任务，序号必须是1~4且不重复。
+    // 找出这个主任务下的子任务，序号必须是 1..expected_children 且不重复。
     for (index = 0; index < table.count; ++index)
     {
         const BusinessTaskRow* row = &table.rows[index];
@@ -654,7 +702,7 @@ static int GetBusinessTaskStatus(const char* path, const char* parent_task_id,
         if (strcmp(row->parent_task_id, parent_task_id) != 0)
             continue;
         child = row->sequence_no - 1;
-        if (child < 0 || child >= 4 || seen[child])
+        if (child < 0 || child >= expected_children || seen[child])
             return 0;
         seen[child] = 1;
         if (strcmp(row->status, TASK_COMPLETED) == 0) ++completed;
@@ -662,12 +710,13 @@ static int GetBusinessTaskStatus(const char* path, const char* parent_task_id,
         else if (strcmp(row->status, TASK_FAILED) == 0) ++failed;
         else if (strcmp(row->status, TASK_PENDING) != 0) return 0;
     }
-    if (!seen[0] || !seen[1] || !seen[2] || !seen[3])
-        return 0;
-    // 有失败就算失败；四条全完成才算完成；否则是执行中或待执行。
+    for (int i = 0; i < expected_children; ++i)
+        if (!seen[i])
+            return 0;
+    // 有失败就算失败；全部完成才算完成；否则是执行中或待执行。
     if (failed > 0)
         return failed == 1 && CopyText(status, status_size, TASK_FAILED);
-    if (completed == 4)
+    if (completed == expected_children)
         return CopyText(status, status_size, TASK_COMPLETED);
     if (running > 0 || completed > 0)
         return running <= 1 && CopyText(status, status_size, TASK_RUNNING);
@@ -803,7 +852,7 @@ static int ReadMapPoints(const char* path, MapPoint* points, size_t* count)
     return 1;
 }
 
-// 检查目标点是否已被SKU占用或预留，避免重复分配。
+// 检查目标点是否已被入/出库SKU占用或预留，避免重复分配（空车移动任务不占储位）。
 static int IsReservedBySku(const SkuTable* table, const InboundPoint* point)
 {
     size_t index;
@@ -811,6 +860,9 @@ static int IsReservedBySku(const SkuTable* table, const InboundPoint* point)
     {
         InboundPoint target;
         const SkuRow* row = &table->rows[index];
+        if (LocalStorage_IsMoveOnlyTask(row->task_id) ||
+            strcmp(row->current_segment, SKU_SEGMENT_MOVE) == 0)
+            continue;
         if ((strcmp(row->status, SKU_ALLOCATED) == 0 ||
              strcmp(row->status, SKU_RUNNING) == 0 ||
              strcmp(row->status, SKU_STORED) == 0) &&
@@ -1136,7 +1188,69 @@ static int PrepareOutboundSku(const char* sku_file, const char* task_file,
     return 1;
 }
 
-// 核对取放货点后，完成入库写回或删除已出库的SKU行。
+// 为无载货 A->B 空车移动请求校验点位与可达性，生成 MOV 主任务和 2 条移动子任务。
+static int PrepareMoveSku(const char* sku_file, const char* task_file,
+                          const char* map_file, SkuTable* table,
+                          size_t sku_index, char* error, size_t error_size)
+{
+    SkuRow* sku = &table->rows[sku_index];
+    SkuRow original = *sku;
+    InboundPoint start;
+    InboundPoint target;
+    int start_state = 0, target_state = 0;
+    RecoveryPlanResult plan = {0};
+    char planner_error[256] = {0};
+    unsigned int number;
+    int plan_result;
+
+    // Step 1：校验起点 A、终点 B 均在同层地图中存在（允许转弯板、通道、交接点或货位）。
+    if (!ParsePoint(sku->start_point, &start) ||
+        !ParsePoint(sku->target_point, &target) ||
+        start.z != target.z ||
+        !PositionDataGetPointState((unsigned int)start.x, (unsigned int)start.y,
+                                   (unsigned int)start.z, &start_state, NULL) ||
+        !PositionDataGetPointState((unsigned int)target.x, (unsigned int)target.y,
+                                   (unsigned int)target.z, &target_state, NULL))
+    {
+        snprintf(error, error_size, "移动任务起点%s或终点%s不在同层地图中",
+                 sku->start_point, sku->target_point);
+        return 0;
+    }
+
+    // Step 2：按空车（hasrack=0）预检 A->B 路径可达性，提前拦截孤立/不可达点。
+    plan_result = RecoveryPlanner_PlanToTarget(
+        map_file, start.x, start.y, start.z, 0,
+        target.x, target.y, target.z,
+        &plan, planner_error, sizeof(planner_error));
+    RecoveryPlanner_FreeResult(&plan);
+    if (plan_result != RECOVERY_PLAN_OK)
+    {
+        snprintf(error, error_size, "空车路径 %s -> %s 不可达: %.180s",
+                 sku->start_point, sku->target_point, planner_error);
+        return 0;
+    }
+
+    // Step 3：分配唯一 MOV 主任务号，写回 SKU 表并在 task_data.csv 生成 2 条移动子任务。
+    number = NextTaskNumber(table, task_file, "MOV");
+    if (number == 0 ||
+        snprintf(sku->task_id, sizeof(sku->task_id), "MOV%06u", number) >=
+            (int)sizeof(sku->task_id) ||
+        !CopyText(sku->status, sizeof(sku->status), SKU_ALLOCATED))
+    {
+        snprintf(error, error_size, "生成空车移动任务编号失败");
+        return 0;
+    }
+    sku->error_code[0] = '\0';
+    if (!ReplaceLatestSkuRow(sku_file, &original, sku, 0) ||
+        !EnsureBusinessTaskRows(task_file, sku))
+    {
+        snprintf(error, error_size, "生成空车移动SKU或任务记录失败");
+        return 0;
+    }
+    return 1;
+}
+
+// 核对取放货点后，完成入库写回或删除已出库/已完成的空车移动SKU行。
 static int CompleteSku(const char* sku_file, const SkuRow* task_sku)
 {
     SkuRow completed = *task_sku;  // 在副本上生成完成状态，原记录用于检查托盘信息是否已变化。
@@ -1146,6 +1260,13 @@ static int CompleteSku(const char* sku_file, const SkuRow* task_sku)
     int target_state;
     char pickup_pallet[64];
     char target_pallet[64];
+
+    // 空车移动不涉及托盘和地图占用变更，完成后直接从 SKU 表移除（历史留在 task_data.csv）。
+    if (LocalStorage_IsMoveOnlyTask(task_sku->task_id))
+    {
+        return ReplaceLatestSkuRow(sku_file, task_sku, NULL, 1);
+    }
+
     // Step 1：确认起点已空，终点确实绑定当前托盘。
     if (!ParsePoint(task_sku->start_point, &entry) ||
         !ParsePoint(task_sku->target_point, &target) ||
@@ -1234,7 +1355,11 @@ int LocalInbound_RunPendingOnce(const char* sku_file,
         if (is_new)
         {
             int prepared;
-            if (strcmp(sku->status, SKU_PENDING) == 0)
+            if (strcmp(sku->status, SKU_PENDING) == 0 &&
+                strcmp(sku->current_segment, SKU_SEGMENT_MOVE) == 0)
+                prepared = PrepareMoveSku(sku_file, task_file, map_file, &table,
+                                          sku_index, error, sizeof(error));
+            else if (strcmp(sku->status, SKU_PENDING) == 0)
                 prepared = PrepareNewSku(sku_file, task_file, map_file, &table,
                                          sku_index, error, sizeof(error));
             else if (strcmp(sku->status, SKU_STORED) == 0 &&

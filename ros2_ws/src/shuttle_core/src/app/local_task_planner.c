@@ -142,16 +142,18 @@ typedef struct
     uint64_t action_generation;
 } LocalTaskVehicleSnapshot;
 
-// 从任务CSV解析出的单条取放货任务。
+// 从任务CSV解析出的单条主任务（IN/OUT 为四阶段取放货，MOV 为两阶段空车 AB 移动）。
 typedef struct
 {
     char task_id[LOCAL_TASK_ID_MAX];
     char pallet_id[LOCAL_TASK_ID_MAX];
     int initial_hasrack;      // 任务开始时车辆是否已载货，只允许0或1
-    LocalTaskPoint pickup;    // 取货点A，initial_hasrack为1时不使用
-    LocalTaskPoint dropoff;   // 放货点B
+    int is_move_only;         // 1表示 MOV 空车移动（仅执行 2 段空车 MOVE，不取放货）
+    LocalTaskPoint pickup;    // 起点A（IN/OUT为取货点，MOV为空车移动起点）
+    LocalTaskPoint dropoff;   // 终点B（IN/OUT为放货点，MOV为空车移动终点）
     int task_status;          // 内部枚举；CSV中持久化为未完成/执行中/已完成/失败
     size_t row_start;         // 该主任务在task_data.csv中的首个子任务行
+    size_t row_count;         // 该主任务占用的子任务行数（MOV=2，IN/OUT=4）
 } LocalTaskInput;
 
 // task_data.csv原始子任务行；四行聚合为一次完整取放货循环。
@@ -504,49 +506,51 @@ static int ReadTaskList(const char* task_file, LocalTaskList* list,
         return 0;
     }
     fclose(input);
-    if (list->row_count == 0)
+    if (list->row_count < 2)
     {
         snprintf(error, error_size, "任务文件没有有效任务");
         FreeTaskList(list);
         return 0;
     }
-    if (list->row_count % 4 != 0)
-    {
-        snprintf(error, error_size, "任务表必须按主任务每四行排列");
-        FreeTaskList(list);
-        return 0;
-    }
 
-    // Step 2：把每四个固定子任务聚合成规划器的一次完整取放货循环。
-    list->count = list->row_count / 4;
-    list->items = (LocalTaskInput*)calloc(list->count, sizeof(*list->items));
+    // Step 2：按主任务成组聚合子任务（MOV 为 2 行空车移动，IN/OUT 为 4 行取放货循环）。
+    list->items = (LocalTaskInput*)calloc(list->row_count / 2, sizeof(*list->items));
     if (!list->items)
     {
         snprintf(error, error_size, "任务列表内存分配失败");
         FreeTaskList(list);
         return 0;
     }
-    for (size_t group = 0; group < list->count; ++group)
+    for (size_t cursor = 0; cursor < list->row_count; )
     {
-        LocalTaskBusinessRow* rows = &list->rows[group * 4];
-        LocalTaskInput* task = &list->items[group];
+        LocalTaskBusinessRow* rows = &list->rows[cursor];
+        LocalTaskInput* task = &list->items[list->count];
+        int is_move = LocalStorage_IsMoveOnlyTask(rows[0].parent_task_id);
+        size_t group_rows = is_move ? 2 : 4;
         int prefix_completed = 0;
         int active_status = LOCAL_TASK_STATUS_PENDING;
         static const char* categories[4] = {"移动", "取货", "移动", "放货"};
         const char* expected_type;
 
+        if (cursor + group_rows > list->row_count)
+            goto invalid_group;
+
         task->initial_hasrack = 0;
-        task->row_start = group * 4;
+        task->is_move_only = is_move;
+        task->row_start = cursor;
+        task->row_count = group_rows;
         if (!CopyTaskField(task->task_id, sizeof(task->task_id), rows[0].parent_task_id) ||
             !CopyTaskField(task->pallet_id, sizeof(task->pallet_id), rows[0].pallet_id) ||
             !ParseTaskPoint(rows[0].target_point, &task->pickup) ||
-            !ParseTaskPoint(rows[2].target_point, &task->dropoff))
+            !ParseTaskPoint(rows[is_move ? 1 : 2].target_point, &task->dropoff))
             goto invalid_group;
-        // 出入库共用四阶段动作，任务号前缀决定业务类型并防止恢复时混用。
-        expected_type = strncmp(task->task_id, "OUT", 3) == 0 ? "出库" : "入库";
-        for (size_t child = 0; child < 4; ++child)
+
+        // 任务号前缀决定业务类型并防止恢复时混用：MOV=移动(2行)，OUT=出库(4行)，其余=入库(4行)。
+        expected_type = is_move ? "移动" : (strncmp(task->task_id, "OUT", 3) == 0 ? "出库" : "入库");
+        for (size_t child = 0; child < group_rows; ++child)
         {
             char expected_id[LOCAL_TASK_ID_MAX];
+            const char* expected_cat = is_move ? "移动" : categories[child];
             if (snprintf(expected_id, sizeof(expected_id), "%s-%02lu", task->task_id,
                          (unsigned long)(child + 1)) >= (int)sizeof(expected_id) ||
                 strcmp(rows[child].task_id, expected_id) != 0 ||
@@ -554,28 +558,39 @@ static int ReadTaskList(const char* task_file, LocalTaskList* list,
                 strcmp(rows[child].pallet_id, rows[0].pallet_id) != 0 ||
                 strcmp(rows[child].device, "穿梭板") != 0 ||
                 strcmp(rows[child].task_type, expected_type) != 0 ||
-                strcmp(rows[child].task_category, categories[child]) != 0 ||
+                strcmp(rows[child].task_category, expected_cat) != 0 ||
                 rows[child].sequence_no != (int)child + 1)
                 goto invalid_group;
         }
         {
             LocalTaskPoint point;
-            if (!ParseTaskPoint(rows[1].start_point, &point) ||
-                !PointsEqual(&point, &task->pickup) ||
-                !ParseTaskPoint(rows[1].target_point, &point) ||
-                !PointsEqual(&point, &task->pickup) ||
-                !ParseTaskPoint(rows[2].start_point, &point) ||
-                !PointsEqual(&point, &task->pickup) ||
-                !ParseTaskPoint(rows[3].start_point, &point) ||
-                !PointsEqual(&point, &task->dropoff) ||
-                !ParseTaskPoint(rows[3].target_point, &point) ||
-                !PointsEqual(&point, &task->dropoff))
-                goto invalid_group;
+            if (is_move)
+            {
+                if (!ParseTaskPoint(rows[1].start_point, &point) ||
+                    !PointsEqual(&point, &task->pickup) ||
+                    !ParseTaskPoint(rows[1].target_point, &point) ||
+                    !PointsEqual(&point, &task->dropoff))
+                    goto invalid_group;
+            }
+            else
+            {
+                if (!ParseTaskPoint(rows[1].start_point, &point) ||
+                    !PointsEqual(&point, &task->pickup) ||
+                    !ParseTaskPoint(rows[1].target_point, &point) ||
+                    !PointsEqual(&point, &task->pickup) ||
+                    !ParseTaskPoint(rows[2].start_point, &point) ||
+                    !PointsEqual(&point, &task->pickup) ||
+                    !ParseTaskPoint(rows[3].start_point, &point) ||
+                    !PointsEqual(&point, &task->dropoff) ||
+                    !ParseTaskPoint(rows[3].target_point, &point) ||
+                    !PointsEqual(&point, &task->dropoff))
+                    goto invalid_group;
+            }
         }
-        while (prefix_completed < 4 &&
+        while (prefix_completed < (int)group_rows &&
                rows[prefix_completed].task_status == LOCAL_TASK_STATUS_COMPLETED)
             ++prefix_completed;
-        if (prefix_completed == 4)
+        if (prefix_completed == (int)group_rows)
             active_status = LOCAL_TASK_STATUS_COMPLETED;
         else
         {
@@ -584,15 +599,15 @@ static int ReadTaskList(const char* task_file, LocalTaskList* list,
                 active_status != LOCAL_TASK_STATUS_RUNNING &&
                 active_status != LOCAL_TASK_STATUS_FAILED)
                 goto invalid_group;
-            for (size_t child = (size_t)prefix_completed + 1; child < 4; ++child)
+            for (size_t child = (size_t)prefix_completed + 1; child < group_rows; ++child)
                 if (rows[child].task_status != LOCAL_TASK_STATUS_PENDING)
                     goto invalid_group;
             if (active_status == LOCAL_TASK_STATUS_PENDING && prefix_completed != 0)
                 goto invalid_group;
         }
         task->task_status = active_status;
-        // 四步全完成的记录只作历史保留；未完成任务检查交接点策略与点位库 location=1 约束。
-        if (active_status != LOCAL_TASK_STATUS_COMPLETED)
+        // 未完成入/出库任务检查交接点策略与点位库 location=1 约束；MOV 空车移动不存货，不做储位限制。
+        if (!is_move && active_status != LOCAL_TASK_STATUS_COMPLETED)
         {
             int loc = 1;
             if (!LocalStorage_CanDropByPolicy(task->task_id, task->dropoff.x,
@@ -609,10 +624,12 @@ static int ReadTaskList(const char* task_file, LocalTaskList* list,
                 return 0;
             }
         }
+        cursor += group_rows;
+        ++list->count;
         continue;
 
 invalid_group:
-        snprintf(error, error_size, "主任务%s的四个子任务结构或状态非法",
+        snprintf(error, error_size, "主任务%s的子任务结构或状态非法",
                  rows[0].parent_task_id);
         FreeTaskList(list);
         return 0;
@@ -630,7 +647,7 @@ static int WriteTaskListAtomic(const char* task_file, const LocalTaskList* list)
     int fd;
 
     if (!task_file || !*task_file || !list || !list->items || list->count == 0 ||
-        !list->rows || list->row_count != list->count * 4)
+        !list->rows || list->row_count == 0)
         return 0;
     if (snprintf(tmp_file, sizeof(tmp_file), "%s.tmp", task_file) >=
         (int)sizeof(tmp_file))
@@ -689,15 +706,18 @@ static int UpdateTaskStatus(const char* task_file, LocalTaskList* list,
     int old_status[4];
     char old_error[4][LOCAL_TASK_ID_MAX];
     size_t child;
+    size_t row_count;
 
     if (!list || task_index >= list->count)
         return 0;
     task = &list->items[task_index];
-    if (!list->rows || task->row_start + 4 > list->row_count ||
+    row_count = task->row_count;
+    if (!list->rows || row_count == 0 || row_count > 4 ||
+        task->row_start + row_count > list->row_count ||
         task->task_status != expected_status)
         return 0;
     rows = &list->rows[task->row_start];
-    for (child = 0; child < 4; ++child)
+    for (child = 0; child < row_count; ++child)
     {
         old_status[child] = rows[child].task_status;
         memcpy(old_error[child], rows[child].error_code, LOCAL_TASK_ID_MAX);
@@ -709,7 +729,7 @@ static int UpdateTaskStatus(const char* task_file, LocalTaskList* list,
     else if (expected_status == LOCAL_TASK_STATUS_RUNNING &&
              new_status == LOCAL_TASK_STATUS_FAILED)
     {
-        for (child = 0; child < 4; ++child)
+        for (child = 0; child < row_count; ++child)
             if (rows[child].task_status == LOCAL_TASK_STATUS_RUNNING)
             {
                 rows[child].task_status = LOCAL_TASK_STATUS_FAILED;
@@ -717,13 +737,13 @@ static int UpdateTaskStatus(const char* task_file, LocalTaskList* list,
                               sizeof(rows[child].error_code), "EXEC_FAILED");
                 break;
             }
-        if (child == 4)
+        if (child == row_count)
             return 0;
     }
     else if (expected_status == LOCAL_TASK_STATUS_RUNNING &&
              new_status == LOCAL_TASK_STATUS_COMPLETED)
     {
-        for (child = 0; child < 4; ++child)
+        for (child = 0; child < row_count; ++child)
         {
             rows[child].task_status = LOCAL_TASK_STATUS_COMPLETED;
             rows[child].error_code[0] = '\0';
@@ -735,7 +755,7 @@ static int UpdateTaskStatus(const char* task_file, LocalTaskList* list,
     if (!WriteTaskListAtomic(task_file, list))
     {
         task->task_status = expected_status;
-        for (child = 0; child < 4; ++child)
+        for (child = 0; child < row_count; ++child)
         {
             rows[child].task_status = old_status[child];
             memcpy(rows[child].error_code, old_error[child], LOCAL_TASK_ID_MAX);
@@ -757,10 +777,12 @@ static int AdvanceTaskPhase(const char* task_file, LocalTaskList* list,
     int old_current;
     int old_next;
 
-    if (!list || task_index >= list->count || completed_child >= 3)
+    if (!list || task_index >= list->count)
         return 0;
     task = &list->items[task_index];
-    if (!list->rows || task->row_start + 4 > list->row_count ||
+    if (!list->rows || task->row_count == 0 || task->row_count > 4 ||
+        completed_child + 1 >= task->row_count ||
+        task->row_start + task->row_count > list->row_count ||
         task->task_status != LOCAL_TASK_STATUS_RUNNING)
         return 0;
     rows = &list->rows[task->row_start];
@@ -1237,7 +1259,8 @@ static LocalTaskPlanResult PlanTaskWithSnapshot(
         LOG_ERROR("[local_task] 校验任务点失败: %s", error);
         return LOCAL_TASK_PLAN_FAILED;
     }
-    if (!LocalStorage_CanDrop(task->task_id, task->dropoff.x,
+    if (!task->is_move_only &&
+        !LocalStorage_CanDrop(task->task_id, task->dropoff.x,
                               task->dropoff.y, task->dropoff.z,
                               dropoff_location))
     {
@@ -1273,6 +1296,18 @@ static LocalTaskPlanResult PlanTaskWithSnapshot(
     {
         LOG_ERROR("[local_task] 第一阶段只支持当前位置、取货点和放货点处于同一层");
         return LOCAL_TASK_PLAN_FAILED;
+    }
+
+    if (task->is_move_only)
+    {
+        // 空车 AB 点移动任务：全程无载货（hasrack=0），先到起点 A（已在 A 则省略），再到终点 B。
+        if (!PlanAndLogMove(step++, map_file, &snapshot->position,
+                            &task->pickup, 0, &plan->to_pickup))
+            return LOCAL_TASK_PLAN_FAILED;
+        if (!PlanAndLogMove(step++, map_file, &task->pickup,
+                            &task->dropoff, 0, &plan->to_dropoff))
+            return LOCAL_TASK_PLAN_FAILED;
+        return LOCAL_TASK_PLAN_SUCCESS;
     }
 
     if (task->initial_hasrack == 0)
@@ -2037,7 +2072,8 @@ static LocalTaskExecResult ExecuteLocalTask(
                         LOCAL_TASK_VALIDATION_STORAGE_ERROR);
                     return LOCAL_TASK_EXEC_FAILED;
                 }
-                context.phase = LOCAL_TASK_PHASE_PICKUP;
+                context.phase = task->is_move_only ?
+                    LOCAL_TASK_PHASE_MOVE_TO_DROPOFF : LOCAL_TASK_PHASE_PICKUP;
                 break;
 
             case LOCAL_TASK_PHASE_PICKUP:
@@ -2071,6 +2107,15 @@ static LocalTaskExecResult ExecuteLocalTask(
 
             case LOCAL_TASK_PHASE_MOVE_TO_DROPOFF:
                 context.pending_reason = LOCAL_TASK_EXCEPTION_NOT_ARRIVED;
+                if (task->is_move_only)
+                {
+                    result = ExecuteMovePhase(2, map_file, &task->dropoff, 0,
+                                              &plan->to_dropoff, &context);
+                    if (result != LOCAL_TASK_EXEC_SUCCESS)
+                        return result;
+                    context.phase = LOCAL_TASK_PHASE_DONE;
+                    break;
+                }
                 result = ExecuteMovePhase(3, map_file, &task->dropoff, 1,
                                           &plan->to_dropoff, &context);
                 if (result != LOCAL_TASK_EXEC_SUCCESS)
