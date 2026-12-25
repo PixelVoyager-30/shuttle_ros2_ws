@@ -12,6 +12,7 @@ logs/
 *.log
 .ros2_launch.pid
 sku_data.csv
+!ros2_ws/src/shuttle_core/config/sku_data.csv
 task_data.csv
 *.csv.tmp
 

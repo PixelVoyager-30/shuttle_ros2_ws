@@ -10,7 +10,8 @@ shuttle_ros2/                        # 项目仓库根
 ├── scripts/                         # 启停、环境加载与状态巡检脚本
 ├── runtime/                         # 默认现场可写运行目录（SHUTTLE_WORK_DIR，不入 Git）
 │   ├── config/                      #   首次启动自动初始化：config.json / local_task.conf / rssi.conf
-│   ├── position_data.csv            #   首次启动自动初始化的 8 列点位与货位表（运行期还有 sku/task_data.csv）
+│   ├── position_data.csv            #   首次启动自动初始化的 8 列点位与货位表
+│   ├── sku_data.csv                 #   首次启动自动初始化的空任务表（仅含表头，运行期另自动生成 task_data.csv）
 │   └── logs/                        #   运行期日志（与 ros2_ws/log/ 编译日志彻底分离）
 └── ros2_ws/                         # 纯净 ROS 2 工作空间（只含 src / build / install / log）
     └── src/
@@ -26,7 +27,7 @@ shuttle_ros2/                        # 项目仓库根
   - `mock_shuttle_node`：开发联调用虚拟车仿真节点（正式实车不启动）
   - `web/`：`py-app.py`（含 `/fleet_state` 代理、6/7/8 列热力图解析）与前端（`heatmap.js` 叠加同层多车位置/状态/电量及 PES 蓝线 / 车端橙线双色轨迹）
   - `launch/shuttle.launch.py`：一键拉起 `linux_shuttle`、`fleet_node` 与 Web 网关
-- **运行数据目录 (`SHUTTLE_WORK_DIR`)**：默认指向 `shuttle_ros2/runtime/`（可通过环境变量 `SHUTTLE_WORK_DIR` 指定到仓库外路径）。首次启动时脚本会自动从 `ros2_ws/install/shuttle_core/share/shuttle_core/config/` 补齐缺失的配置文件与初始 `position_data.csv`，**已存在的现场文件绝不覆盖**。
+- **运行数据目录 (`SHUTTLE_WORK_DIR`)**：默认指向 `shuttle_ros2/runtime/`（可通过环境变量 `SHUTTLE_WORK_DIR` 指定到仓库外路径）。首次启动时脚本会自动从 `ros2_ws/install/shuttle_core/share/shuttle_core/config/` 补齐缺失的配置文件、初始 `position_data.csv` 与仅含表头的空 `sku_data.csv`，**已存在的现场文件绝不覆盖**。
 
 ---
 
@@ -175,7 +176,7 @@ sudo journalctl -u linux-shuttle-ros2 -f
 
 - **当前纯本地模式（PES 与 MySQL 入口已注释保留）**：`task.c`、`Parameter_Set.c`、`main.c`、`rssi_collector.c` 中调用 PES TCP 与 MySQL 同步的入口已注释停用，底盘起/终点扫码校验已从 `TCP_UDP_type == 2` 解耦，本地任务照常执行起点与转弯板扫码校验；`runtime/` 中无 `sku_data.csv` 或无待执行任务行时，本地线程静默待命。
 - **本地任务配置 (`runtime/config/local_task.conf`)**：默认 `execute_enable=1`、`handover_points=1/1/1`（支持逗号分隔多层交接点）、`db_sync_write_enable=0`；非货位/禁放点统一由 `runtime/position_data.csv` 中的 `location=0` 控制，无需手配 `3/1/1`。
-- **本地任务表单 (`runtime/sku_data.csv` → 自动维护 `runtime/task_data.csv`)**：支持 3 种单层任务（`task_data.csv` 不存在时自动创建）：
+- **本地任务表单 (`runtime/sku_data.csv` → 自动维护 `runtime/task_data.csv`)**：首次启动自动生成仅含表头的空 `runtime/sku_data.csv`（固定表头：`pallet_id,cargo_type,start_point,current_segment,status,target_point,task_id,error_code`，已存在不覆盖；无任务行时静默待命，`task_data.csv` 在首次执行任务时自动创建）。支持 3 种单层任务：
   - **入库（`INxxxxxx`，4 阶段）**：`current_segment` 填 `入库点`，`status` 填 `0`，`target_point` 留空（自动选同层最近可达空货位），示例：`P101,DEMO,1/1/1,入库点,0,,,`
   - **出库（`OUTxxxxxx`，4 阶段）**：将 `status=已存储` 行的 `target_point` 清空（出口交接点 `1/1/1` 需为空闲 `state=0`），完成后移除该行。
   - **无载货 AB 点移动（`MOVxxxxxx`，2 阶段空车移动）**：`current_segment` 填 `移动`，`status` 填 `0`，填写同层起点 A 与终点 B（允许转弯板、通道、交接点或货位；要求空车 `hasrack=0`，不取放货也不改地图占用，车已在 A 时自动跳过首段，完成后移除该行），示例：`M001,MOVE,1/1/1,移动,0,5/8/1,,`

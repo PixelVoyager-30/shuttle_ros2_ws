@@ -145,7 +145,7 @@ install(TARGETS param_set
   LIBRARY DESTINATION lib
 )
 
-# 默认配置与初始点位地图模板（config.json / local_task.conf / rssi.conf / position_data.csv）
+# 默认配置与初始表单模板（config.json / local_task.conf / rssi.conf / position_data.csv / sku_data.csv）
 install(DIRECTORY config/
   DESTINATION share/${PROJECT_NAME}/config
 )

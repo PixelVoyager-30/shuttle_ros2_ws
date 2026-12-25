@@ -33,6 +33,17 @@ init_runtime_dir() {
         cp "${tpl_dir}/position_data.csv" "${SHUTTLE_WORK_DIR}/position_data.csv"
         echo "[run_launch] 已初始化默认点位表: ${SHUTTLE_WORK_DIR}/position_data.csv"
     fi
+
+    if [ ! -f "${SHUTTLE_WORK_DIR}/sku_data.csv" ]; then
+        if [ -f "${tpl_dir}/sku_data.csv" ]; then
+            cp "${tpl_dir}/sku_data.csv" "${SHUTTLE_WORK_DIR}/sku_data.csv"
+        elif [ -f "${SHUTTLE_ROS2_WS}/src/shuttle_core/config/sku_data.csv" ]; then
+            cp "${SHUTTLE_ROS2_WS}/src/shuttle_core/config/sku_data.csv" "${SHUTTLE_WORK_DIR}/sku_data.csv"
+        else
+            printf '%s\n' 'pallet_id,cargo_type,start_point,current_segment,status,target_point,task_id,error_code' > "${SHUTTLE_WORK_DIR}/sku_data.csv"
+        fi
+        echo "[run_launch] 已初始化空任务表(仅表头): ${SHUTTLE_WORK_DIR}/sku_data.csv"
+    fi
 }
 
 init_runtime_dir
