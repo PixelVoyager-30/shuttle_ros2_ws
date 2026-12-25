@@ -11,7 +11,7 @@ uint8 cur_x
 uint8 cur_y
 uint8 cur_z
 
-# 当前有效移动轨迹（起点 -> 终点）
+# 当前有效移动轨迹（总起点 -> 总终点）
 bool has_trajectory
 uint8 start_x
 uint8 start_y
@@ -19,6 +19,11 @@ uint8 start_z
 uint8 end_x
 uint8 end_y
 uint8 end_z
+
+# 完整规划折线关键点序列（含起点、转弯点、终点；三数组等长，长度 < 2 时退化为 start -> end）
+uint8[] path_x
+uint8[] path_y
+uint8[] path_z
 
 # 轨迹/任务来源（用于 Web 双色轨迹标记）
 uint8 TASK_SOURCE_NONE = 0

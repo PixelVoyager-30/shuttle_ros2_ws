@@ -3,6 +3,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
@@ -10,6 +11,7 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <rclcpp/rclcpp.hpp>
 #include <shuttle_msgs/msg/shuttle_state.hpp>
@@ -186,13 +188,23 @@ private:
             }
         }
 
-        // 2. 推进模拟坐标，并按当前模式发送 36B 本机 UDP 包或发布 ROS 2 ShuttleState 消息
+        // 2. 推进模拟坐标，构造与行走顺序（先 X 后 Y）一致的折线关键点并发送 UDP v2 或 ROS 2 消息
         advance_position();
 
         const bool has_traj = (start_x_ != end_x_ || start_y_ != end_y_);
         const uint8_t car_state = is_charging_
                                     ? SHUTTLE_CAR_STATE_CHARGING
                                     : (has_traj ? SHUTTLE_CAR_STATE_BUSY : SHUTTLE_CAR_STATE_READY);
+
+        std::vector<std::array<uint8_t, 3>> waypoints;
+        if (has_traj) {
+            waypoints.push_back({start_x_, start_y_, layer_});
+            if (start_x_ != end_x_ && start_y_ != end_y_) {
+                // advance_position() 先沿 X 走到 end_x_，再沿 Y 走到 end_y_
+                waypoints.push_back({end_x_, start_y_, layer_});
+            }
+            waypoints.push_back({end_x_, end_y_, layer_});
+        }
 
         if (feed_local_udp_) {
             if (udp_fd_ < 0) {
@@ -222,6 +234,12 @@ private:
             pkt.has_error = 0u;
             pkt.battery_pct = battery_pct_;
             pkt.is_charging = is_charging_ ? 1u : 0u;
+            pkt.waypoint_count = static_cast<uint8_t>(waypoints.size());
+            for (size_t i = 0; i < waypoints.size() && i < SHUTTLE_LOCAL_STATE_MAX_WAYPOINTS; ++i) {
+                pkt.waypoints[i].x = waypoints[i][0];
+                pkt.waypoints[i].y = waypoints[i][1];
+                pkt.waypoints[i].z = waypoints[i][2];
+            }
             pkt.timestamp_ms = static_cast<uint64_t>(now_utc_ms());
 
             (void)sendto(udp_fd_, &pkt, sizeof(pkt), 0,
@@ -246,6 +264,11 @@ private:
         msg.end_x = end_x_;
         msg.end_y = end_y_;
         msg.end_z = layer_;
+        for (const auto & pt : waypoints) {
+            msg.path_x.push_back(pt[0]);
+            msg.path_y.push_back(pt[1]);
+            msg.path_z.push_back(pt[2]);
+        }
         msg.task_source = has_traj ? task_source_ : shuttle_msgs::msg::ShuttleState::TASK_SOURCE_NONE;
         msg.car_state = car_state;
         msg.move_dir = move_dir_;

@@ -192,6 +192,15 @@ window.ShuttleHeatmap = (function () {
                 ys.push(v.cur_y);
             }
             if (v.has_trajectory) {
+                if (Array.isArray(v.path) && v.path.length >= 2) {
+                    for (var pi = 0; pi < v.path.length; pi++) {
+                        var wp = v.path[pi];
+                        if (Array.isArray(wp) && wp.length >= 2 && wp[0] > 0 && wp[1] > 0) {
+                            xs.push(wp[0]);
+                            ys.push(wp[1]);
+                        }
+                    }
+                }
                 if (v.start_x > 0 && v.start_y > 0) {
                     xs.push(v.start_x);
                     ys.push(v.start_y);
@@ -253,6 +262,60 @@ window.ShuttleHeatmap = (function () {
             x: cell.offsetLeft + cell.offsetWidth / 2,
             y: cell.offsetTop + cell.offsetHeight / 2
         };
+    }
+
+    // 解析单台车的完整折线关键点（优先使用后端透传的 path，缺失时兼容旧版 start -> end 两点）
+    function resolveTrajectoryWaypoints(item, layer) {
+        if (!item || !item.has_trajectory) return [];
+        var raw = [];
+        if (Array.isArray(item.path) && item.path.length >= 2) {
+            for (var i = 0; i < item.path.length; i++) {
+                var p = item.path[i];
+                if (!Array.isArray(p) || p.length < 3) continue;
+                var px = Number(p[0]);
+                var py = Number(p[1]);
+                var pz = Number(p[2]);
+                if (!(px > 0 && py > 0 && pz > 0)) continue;
+                if (layer !== null && layer !== undefined && pz !== layer) continue;
+                if (raw.length > 0 && raw[raw.length - 1][0] === px && raw[raw.length - 1][1] === py) {
+                    continue;
+                }
+                raw.push([px, py, pz]);
+            }
+        }
+        if (raw.length >= 2) {
+            return raw;
+        }
+
+        // 兼容旧版 2 点轨迹（同轴直连；异轴且无 path 时保留 L 形兜底）
+        if (item.start_z !== layer && item.end_z !== layer) return [];
+        if (item.start_x === item.end_x && item.start_y === item.end_y) return [];
+        if (!(item.start_x > 0 && item.start_y > 0 && item.end_x > 0 && item.end_y > 0)) return [];
+        return [
+            [item.start_x, item.start_y, item.start_z],
+            [item.end_x, item.end_y, item.end_z]
+        ];
+    }
+
+    // 格式化车辆卡片中的轨迹文本：3~4 点展示完整拐点序列，超长则显示总起终点与段数
+    function formatTrajectoryText(item, layer) {
+        var wps = resolveTrajectoryWaypoints(item, layer);
+        if (wps.length >= 2 && wps.length <= 4) {
+            var parts = [];
+            for (var i = 0; i < wps.length; i++) {
+                parts.push(wps[i][0] + '/' + wps[i][1] + '/' + wps[i][2]);
+            }
+            return parts.join(' &rarr; ');
+        }
+        if (wps.length > 4) {
+            var first = wps[0];
+            var last = wps[wps.length - 1];
+            return first[0] + '/' + first[1] + '/' + first[2] +
+                ' &rarr; ' + last[0] + '/' + last[1] + '/' + last[2] +
+                ' (' + (wps.length - 1) + '段)';
+        }
+        return item.start_x + '/' + item.start_y + '/' + item.start_z +
+            ' &rarr; ' + item.end_x + '/' + item.end_y + '/' + item.end_z;
     }
 
     // 统计当前楼层库位分布（可放货位总数、有货数、空闲数、转弯道数）
@@ -396,8 +459,7 @@ window.ShuttleHeatmap = (function () {
                 var srcBadge = isSelfSrc
                     ? '<span class="fleet-badge badge-self-traj">自主</span>'
                     : '<span class="fleet-badge badge-pes">PES</span>';
-                trajHtml = '轨迹：<strong>' + v.start_x + '/' + v.start_y + '/' + v.start_z +
-                    ' &rarr; ' + v.end_x + '/' + v.end_y + '/' + v.end_z + '</strong> ' + srcBadge;
+                trajHtml = '轨迹：<strong>' + formatTrajectoryText(v, layer) + '</strong> ' + srcBadge;
             }
 
             html.push(
@@ -527,49 +589,91 @@ window.ShuttleHeatmap = (function () {
             var laneCounters = Object.create(null);
             for (var ti = 0; ti < vehicles.length; ti++) {
                 var item = vehicles[ti];
-                if (!item.has_trajectory) continue;
-                if (item.start_z !== layer && item.end_z !== layer) continue;
-                if (item.start_x === item.end_x && item.start_y === item.end_y) continue;
+                var logicalPts = resolveTrajectoryWaypoints(item, layer);
+                if (logicalPts.length < 2) continue;
 
-                var p1 = getCellCenter(item.start_x, item.start_y);
-                var p2 = getCellCenter(item.end_x, item.end_y);
-                if (!p1 || !p2) continue;
+                var screenPts = [];
+                for (var pi = 0; pi < logicalPts.length; pi++) {
+                    var center = getCellCenter(logicalPts[pi][0], logicalPts[pi][1]);
+                    if (center) {
+                        if (screenPts.length > 0 &&
+                            screenPts[screenPts.length - 1].x === center.x &&
+                            screenPts[screenPts.length - 1].y === center.y) {
+                            continue;
+                        }
+                        screenPts.push({ x: center.x, y: center.y });
+                    }
+                }
+                if (screenPts.length < 2) continue;
 
-                // 同行或同列有多条轨迹时沿法向量错开 8px，避免箭头重叠
-                var laneKey = (item.start_x === item.end_x)
-                    ? ('R:' + item.start_x)
-                    : ((item.start_y === item.end_y) ? ('C:' + item.start_y) : ('D:' + item.board_id));
+                // 兼容仅传 2 个异轴点的旧数据：自动补直角 L 形拐点
+                if (screenPts.length === 2 &&
+                    logicalPts[0][0] !== logicalPts[1][0] &&
+                    logicalPts[0][1] !== logicalPts[1][1]) {
+                    screenPts = [
+                        screenPts[0],
+                        { x: screenPts[1].x, y: screenPts[0].y },
+                        screenPts[1]
+                    ];
+                }
+
+                // 多车共享同条直线或相近折线时微调偏移，避免箭头完全重合
+                var firstPt = logicalPts[0];
+                var lastPt = logicalPts[logicalPts.length - 1];
+                var laneKey;
+                if (screenPts.length === 2 && firstPt[0] === lastPt[0]) {
+                    laneKey = 'R:' + firstPt[0];
+                } else if (screenPts.length === 2 && firstPt[1] === lastPt[1]) {
+                    laneKey = 'C:' + firstPt[1];
+                } else {
+                    laneKey = 'P:' + firstPt[0] + '/' + firstPt[1] + '->' + lastPt[0] + '/' + lastPt[1];
+                }
                 var laneIdx = laneCounters[laneKey] || 0;
                 laneCounters[laneKey] = laneIdx + 1;
-
                 var shift = (laneIdx === 0) ? 0 : ((laneIdx % 2 === 1 ? 1 : -1) * Math.ceil(laneIdx / 2) * 8);
-                var dx = p2.x - p1.x;
-                var dy = p2.y - p1.y;
-                var len = Math.sqrt(dx * dx + dy * dy) || 1;
-                var nx = -dy / len;
-                var ny = dx / len;
 
-                var x1 = p1.x + nx * shift;
-                var y1 = p1.y + ny * shift;
-                var x2 = p2.x + nx * shift;
-                var y2 = p2.y + ny * shift;
+                var drawPts = [];
+                if (screenPts.length === 2 && shift !== 0) {
+                    var dx = screenPts[1].x - screenPts[0].x;
+                    var dy = screenPts[1].y - screenPts[0].y;
+                    var len = Math.sqrt(dx * dx + dy * dy) || 1;
+                    var nx = -dy / len;
+                    var ny = dx / len;
+                    drawPts.push({ x: screenPts[0].x + nx * shift, y: screenPts[0].y + ny * shift });
+                    drawPts.push({ x: screenPts[1].x + nx * shift, y: screenPts[1].y + ny * shift });
+                } else {
+                    var diagShift = (shift !== 0) ? (shift * 0.75) : 0;
+                    for (var di = 0; di < screenPts.length; di++) {
+                        drawPts.push({
+                            x: screenPts[di].x + diagShift,
+                            y: screenPts[di].y + diagShift
+                        });
+                    }
+                }
 
                 var isSelfTraj = (item.task_source === TASK_SOURCE_SELF);
                 var strokeColor = isSelfTraj ? COLOR_SELF : COLOR_PES;
                 var markerId = isSelfTraj ? 'url(#arrow-self)' : 'url(#arrow-pes)';
 
-                var pathD, labelX, labelY;
-                if (item.start_x === item.end_x || item.start_y === item.end_y) {
-                    pathD = 'M ' + x1 + ' ' + y1 + ' L ' + x2 + ' ' + y2;
-                    labelX = (x1 + x2) / 2;
-                    labelY = (y1 + y2) / 2;
-                } else {
-                    var midX = x2;
-                    var midY = y1;
-                    pathD = 'M ' + x1 + ' ' + y1 + ' L ' + midX + ' ' + midY + ' L ' + x2 + ' ' + y2;
-                    labelX = midX;
-                    labelY = midY;
+                // 逐点拼接完整 SVG 折线，并选最长直线段的中点放置轨迹浮标（避开拐点圆点）
+                var pathParts = ['M ' + drawPts[0].x + ' ' + drawPts[0].y];
+                var bestSegLen = -1;
+                var labelX = (drawPts[0].x + drawPts[drawPts.length - 1].x) / 2;
+                var labelY = (drawPts[0].y + drawPts[drawPts.length - 1].y) / 2;
+                for (var si = 1; si < drawPts.length; si++) {
+                    var prev = drawPts[si - 1];
+                    var curr = drawPts[si];
+                    pathParts.push('L ' + curr.x + ' ' + curr.y);
+                    var segDx = curr.x - prev.x;
+                    var segDy = curr.y - prev.y;
+                    var segLen = Math.sqrt(segDx * segDx + segDy * segDy);
+                    if (segLen > bestSegLen) {
+                        bestSegLen = segLen;
+                        labelX = (prev.x + curr.x) / 2;
+                        labelY = (prev.y + curr.y) / 2;
+                    }
                 }
+                var pathD = pathParts.join(' ');
 
                 // 白色柔和外描边增强轨迹在网格边框上的清晰度
                 overlay.appendChild(createSvgEl('path', {
@@ -595,13 +699,21 @@ window.ShuttleHeatmap = (function () {
                 }
                 overlay.appendChild(createSvgEl('path', lineAttrs));
 
-                // 起点圆点与终点靶圈
+                // 起点圆点、中间换向拐点空心圆点、终点靶圈
+                var startDraw = drawPts[0];
+                var endDraw = drawPts[drawPts.length - 1];
                 overlay.appendChild(createSvgEl('circle', {
-                    cx: x1, cy: y1, r: '5',
+                    cx: startDraw.x, cy: startDraw.y, r: '5',
                     fill: strokeColor, stroke: '#ffffff', 'stroke-width': '2'
                 }));
+                for (var ki = 1; ki < drawPts.length - 1; ki++) {
+                    overlay.appendChild(createSvgEl('circle', {
+                        cx: drawPts[ki].x, cy: drawPts[ki].y, r: '4.2',
+                        fill: '#ffffff', stroke: strokeColor, 'stroke-width': '2.2'
+                    }));
+                }
                 overlay.appendChild(createSvgEl('circle', {
-                    cx: x2, cy: y2, r: '7',
+                    cx: endDraw.x, cy: endDraw.y, r: '7',
                     fill: 'none', stroke: strokeColor, 'stroke-width': '2.5'
                 }));
 

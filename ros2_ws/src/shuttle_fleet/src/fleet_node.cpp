@@ -6,6 +6,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
@@ -81,6 +82,7 @@ struct VehicleRecord {
     uint8_t end_x{0};
     uint8_t end_y{0};
     uint8_t end_z{0};
+    std::vector<std::array<uint8_t, 3>> path;
     uint8_t task_source{0};
     uint8_t car_state{0};
     uint8_t move_dir{0};
@@ -111,6 +113,56 @@ std::string json_escape(const std::string & s) {
     return out;
 }
 
+// 判断单点坐标是否非零有效
+bool is_valid_point(uint8_t x, uint8_t y, uint8_t z) {
+    return (x != 0u || y != 0u || z != 0u);
+}
+
+// 规范化折线关键点列表（去重、限长，并在有轨迹且缺少折线点时回退为 start -> end 两点）
+void finalize_vehicle_path(VehicleRecord & rec) {
+    std::vector<std::array<uint8_t, 3>> cleaned;
+    cleaned.reserve(rec.path.size());
+    for (const auto & pt : rec.path) {
+        if (!is_valid_point(pt[0], pt[1], pt[2])) {
+            continue;
+        }
+        if (!cleaned.empty() && cleaned.back() == pt) {
+            continue;
+        }
+        if (cleaned.size() < SHUTTLE_LOCAL_STATE_MAX_WAYPOINTS) {
+            cleaned.push_back(pt);
+        } else {
+            cleaned.back() = pt;
+        }
+    }
+
+    if (!rec.has_trajectory) {
+        rec.path.clear();
+        return;
+    }
+
+    if (cleaned.size() >= 2 && cleaned.front() != cleaned.back()) {
+        rec.path = std::move(cleaned);
+        rec.start_x = rec.path.front()[0];
+        rec.start_y = rec.path.front()[1];
+        rec.start_z = rec.path.front()[2];
+        rec.end_x = rec.path.back()[0];
+        rec.end_y = rec.path.back()[1];
+        rec.end_z = rec.path.back()[2];
+        return;
+    }
+
+    rec.path.clear();
+    if (is_valid_point(rec.start_x, rec.start_y, rec.start_z) &&
+        is_valid_point(rec.end_x, rec.end_y, rec.end_z) &&
+        (rec.start_x != rec.end_x || rec.start_y != rec.end_y || rec.start_z != rec.end_z)) {
+        rec.path.push_back({rec.start_x, rec.start_y, rec.start_z});
+        rec.path.push_back({rec.end_x, rec.end_y, rec.end_z});
+    } else {
+        rec.has_trajectory = false;
+    }
+}
+
 // 将单台车辆状态序列化为 JSON 对象并追加到输出流
 void append_vehicle_json(std::ostringstream & oss,
                          const VehicleRecord & v,
@@ -135,6 +187,16 @@ void append_vehicle_json(std::ostringstream & oss,
         << "\"end_x\":" << static_cast<unsigned>(v.end_x) << ","
         << "\"end_y\":" << static_cast<unsigned>(v.end_y) << ","
         << "\"end_z\":" << static_cast<unsigned>(v.end_z) << ","
+        << "\"path\":[";
+    for (size_t i = 0; i < v.path.size(); ++i) {
+        if (i > 0) {
+            oss << ",";
+        }
+        oss << "[" << static_cast<unsigned>(v.path[i][0]) << ","
+            << static_cast<unsigned>(v.path[i][1]) << ","
+            << static_cast<unsigned>(v.path[i][2]) << "]";
+    }
+    oss << "],"
         << "\"task_source\":" << static_cast<unsigned>(v.task_source) << ","
         << "\"task_source_label\":\"" << task_source_label(v.task_source) << "\","
         << "\"car_state\":" << static_cast<unsigned>(v.car_state) << ","
@@ -337,6 +399,16 @@ private:
         rec.end_x = msg->end_x;
         rec.end_y = msg->end_y;
         rec.end_z = msg->end_z;
+        const size_t path_len = std::min(
+            std::min(msg->path_x.size(), msg->path_y.size()),
+            msg->path_z.size());
+        if (path_len >= 2) {
+            rec.path.reserve(std::min(path_len, static_cast<size_t>(SHUTTLE_LOCAL_STATE_MAX_WAYPOINTS)));
+            for (size_t i = 0; i < path_len; ++i) {
+                rec.path.push_back({msg->path_x[i], msg->path_y[i], msg->path_z[i]});
+            }
+        }
+        finalize_vehicle_path(rec);
         rec.task_source = msg->task_source;
         rec.car_state = msg->car_state;
         rec.move_dir = msg->move_dir;
@@ -429,6 +501,16 @@ private:
             msg.end_x = self_copy.end_x;
             msg.end_y = self_copy.end_y;
             msg.end_z = self_copy.end_z;
+            if (self_copy.has_trajectory && self_copy.path.size() >= 2) {
+                msg.path_x.reserve(self_copy.path.size());
+                msg.path_y.reserve(self_copy.path.size());
+                msg.path_z.reserve(self_copy.path.size());
+                for (const auto & pt : self_copy.path) {
+                    msg.path_x.push_back(pt[0]);
+                    msg.path_y.push_back(pt[1]);
+                    msg.path_z.push_back(pt[2]);
+                }
+            }
             msg.task_source = self_copy.task_source;
             msg.car_state = self_copy.car_state;
             msg.move_dir = self_copy.move_dir;
@@ -482,7 +564,7 @@ private:
         udp_thread_ = std::thread(&ShuttleFleetNode::udp_recv_loop, this);
     }
 
-    // 后台循环接收本机 C 主控发来的 36 字节 UDP 状态包并刷新本车内存状态
+    // 后台循环接收本机 C 主控发来的 UDP 状态包（支持 v2 84B 完整折线及 v1 36B 兼容包）
     void udp_recv_loop() {
         uint8_t buf[256];
         while (!stop_flag_.load() && rclcpp::ok()) {
@@ -499,15 +581,23 @@ private:
                 continue;
             }
 
-            // step 2: 校验包长、魔数和协议版本，丢弃非本协议数据包
-            if (static_cast<size_t>(n) != sizeof(ShuttleLocalStatePacket)) {
+            // step 2: 校验包长、魔数和协议版本，兼容 v2 (84B) 与旧版 v1 (36B)
+            const size_t rx_len = static_cast<size_t>(n);
+            if (rx_len < SHUTTLE_LOCAL_STATE_V1_SIZE) {
                 continue;
             }
 
             ShuttleLocalStatePacket pkt;
-            std::memcpy(&pkt, buf, sizeof(pkt));
-            if (pkt.magic != SHUTTLE_LOCAL_STATE_MAGIC ||
-                pkt.version != SHUTTLE_LOCAL_STATE_VERSION) {
+            std::memset(&pkt, 0, sizeof(pkt));
+            std::memcpy(&pkt, buf, std::min(rx_len, sizeof(pkt)));
+            if (pkt.magic != SHUTTLE_LOCAL_STATE_MAGIC) {
+                continue;
+            }
+            const bool is_v2 = (pkt.version == SHUTTLE_LOCAL_STATE_VERSION &&
+                                rx_len == sizeof(ShuttleLocalStatePacket));
+            const bool is_v1 = (pkt.version == SHUTTLE_LOCAL_STATE_VERSION_V1 &&
+                                rx_len == SHUTTLE_LOCAL_STATE_V1_SIZE);
+            if (!is_v2 && !is_v1) {
                 continue;
             }
 
@@ -525,6 +615,16 @@ private:
             rec.end_x = pkt.end_x;
             rec.end_y = pkt.end_y;
             rec.end_z = pkt.end_z;
+            if (is_v2 && rec.has_trajectory && pkt.waypoint_count >= 2) {
+                const size_t wp_cnt = std::min(
+                    static_cast<size_t>(pkt.waypoint_count),
+                    static_cast<size_t>(SHUTTLE_LOCAL_STATE_MAX_WAYPOINTS));
+                rec.path.reserve(wp_cnt);
+                for (size_t i = 0; i < wp_cnt; ++i) {
+                    rec.path.push_back({pkt.waypoints[i].x, pkt.waypoints[i].y, pkt.waypoints[i].z});
+                }
+            }
+            finalize_vehicle_path(rec);
             rec.task_source = pkt.task_source;
             rec.car_state = pkt.car_state;
             rec.move_dir = pkt.move_dir;

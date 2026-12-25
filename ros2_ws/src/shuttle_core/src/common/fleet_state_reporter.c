@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -19,6 +20,12 @@
 static int g_fleet_udp_fd = -1;
 static struct sockaddr_in g_fleet_dst_addr;
 static unsigned int g_fleet_tick_cnt = 0;
+
+// 本地规划器写入的完整折线关键点缓存（拐弯换向停顿期间保持不断裂）
+static pthread_mutex_t g_planned_path_mutex = PTHREAD_MUTEX_INITIALIZER;
+static ShuttleLocalPathPoint g_planned_waypoints[SHUTTLE_LOCAL_STATE_MAX_WAYPOINTS];
+static uint8_t g_planned_waypoint_count = 0u;
+static uint8_t g_planned_task_source = SHUTTLE_TASK_SOURCE_NONE;
 
 static uint64_t get_utc_time_ms(void)
 {
@@ -96,6 +103,67 @@ int Fleet_Reporter_Init(void)
     return 0;
 }
 
+void Fleet_Reporter_SetPlannedPath(const ShuttleLocalPathPoint *points,
+                                   size_t count,
+                                   uint8_t task_source)
+{
+    ShuttleLocalPathPoint filtered[SHUTTLE_LOCAL_STATE_MAX_WAYPOINTS];
+    size_t out_count = 0u;
+
+    if (points != NULL && count >= 2u) {
+        // 先过滤非法点并合并相邻重复点；超长时保留前 MAX-1 点与最后一个有效终点
+        ShuttleLocalPathPoint last_valid = {0, 0, 0};
+        int has_last_valid = 0;
+        for (size_t i = 0u; i < count; ++i) {
+            ShuttleLocalPathPoint pt = points[i];
+            if (!is_valid_point(pt.x, pt.y, pt.z)) {
+                continue;
+            }
+            if (has_last_valid &&
+                pt.x == last_valid.x && pt.y == last_valid.y && pt.z == last_valid.z) {
+                continue;
+            }
+            last_valid = pt;
+            has_last_valid = 1;
+            if (out_count < SHUTTLE_LOCAL_STATE_MAX_WAYPOINTS) {
+                filtered[out_count++] = pt;
+            } else {
+                filtered[SHUTTLE_LOCAL_STATE_MAX_WAYPOINTS - 1u] = pt;
+            }
+        }
+    }
+
+    // 有效点不足 2 个或首尾重合时视为无轨迹
+    if (out_count < 2u ||
+        (filtered[0].x == filtered[out_count - 1u].x &&
+         filtered[0].y == filtered[out_count - 1u].y &&
+         filtered[0].z == filtered[out_count - 1u].z)) {
+        Fleet_Reporter_ClearPlannedPath();
+        return;
+    }
+
+    uint8_t src = (task_source == SHUTTLE_TASK_SOURCE_PES ||
+                   task_source == SHUTTLE_TASK_SOURCE_SELF)
+                      ? task_source
+                      : SHUTTLE_TASK_SOURCE_SELF;
+
+    pthread_mutex_lock(&g_planned_path_mutex);
+    memset(g_planned_waypoints, 0, sizeof(g_planned_waypoints));
+    memcpy(g_planned_waypoints, filtered, out_count * sizeof(ShuttleLocalPathPoint));
+    g_planned_waypoint_count = (uint8_t)out_count;
+    g_planned_task_source = src;
+    pthread_mutex_unlock(&g_planned_path_mutex);
+}
+
+void Fleet_Reporter_ClearPlannedPath(void)
+{
+    pthread_mutex_lock(&g_planned_path_mutex);
+    memset(g_planned_waypoints, 0, sizeof(g_planned_waypoints));
+    g_planned_waypoint_count = 0u;
+    g_planned_task_source = SHUTTLE_TASK_SOURCE_NONE;
+    pthread_mutex_unlock(&g_planned_path_mutex);
+}
+
 void Fleet_Reporter_Publish(void)
 {
     if (g_fleet_udp_fd < 0) {
@@ -171,7 +239,27 @@ void Fleet_Reporter_Publish(void)
         pkt.cur_z = g_scan_data.z;
     }
 
-    // 只有自动模式、正在行走、轨迹有效且起点终点不同时，才认为存在可绘制的移动轨迹
+    // 优先使用本地规划器写入的完整多段折线（拐弯停车换向期间不闪烁）；手动或故障时抑制
+    ShuttleLocalPathPoint planned_waypoints[SHUTTLE_LOCAL_STATE_MAX_WAYPOINTS];
+    uint8_t planned_count = 0u;
+    uint8_t planned_source = SHUTTLE_TASK_SOURCE_NONE;
+    pthread_mutex_lock(&g_planned_path_mutex);
+    if (run_mode == 0u) {
+        memset(g_planned_waypoints, 0, sizeof(g_planned_waypoints));
+        g_planned_waypoint_count = 0u;
+        g_planned_task_source = SHUTTLE_TASK_SOURCE_NONE;
+    } else if (g_planned_waypoint_count >= 2u &&
+               g_planned_waypoint_count <= SHUTTLE_LOCAL_STATE_MAX_WAYPOINTS) {
+        planned_count = g_planned_waypoint_count;
+        planned_source = g_planned_task_source;
+        memcpy(planned_waypoints, g_planned_waypoints,
+               planned_count * sizeof(ShuttleLocalPathPoint));
+    }
+    pthread_mutex_unlock(&g_planned_path_mutex);
+
+    int has_planned_path = (run_mode == 1u) && (err_total == 0u) && (planned_count >= 2u);
+
+    // 无完整折线时回退到底盘单段轨迹（兼容 PES 单段下发）
     int has_valid_traj = (run_mode == 1u) &&
                          traveling &&
                          (trajectory_active == 1u) &&
@@ -181,7 +269,22 @@ void Fleet_Reporter_Publish(void)
                           start_id[1] != end_id[1] ||
                           start_id[2] != end_id[2]);
 
-    if (has_valid_traj) {
+    if (has_planned_path) {
+        pkt.has_trajectory = 1u;
+        pkt.start_x = planned_waypoints[0].x;
+        pkt.start_y = planned_waypoints[0].y;
+        pkt.start_z = planned_waypoints[0].z;
+        pkt.end_x = planned_waypoints[planned_count - 1u].x;
+        pkt.end_y = planned_waypoints[planned_count - 1u].y;
+        pkt.end_z = planned_waypoints[planned_count - 1u].z;
+        pkt.waypoint_count = planned_count;
+        memcpy(pkt.waypoints, planned_waypoints,
+               planned_count * sizeof(ShuttleLocalPathPoint));
+        pkt.task_source = (planned_source == SHUTTLE_TASK_SOURCE_PES ||
+                           planned_source == SHUTTLE_TASK_SOURCE_SELF)
+                              ? planned_source
+                              : SHUTTLE_TASK_SOURCE_SELF;
+    } else if (has_valid_traj) {
         pkt.has_trajectory = 1u;
         pkt.start_x = start_id[0];
         pkt.start_y = start_id[1];
@@ -189,12 +292,20 @@ void Fleet_Reporter_Publish(void)
         pkt.end_x = end_id[0];
         pkt.end_y = end_id[1];
         pkt.end_z = end_id[2];
+        pkt.waypoint_count = 2u;
+        pkt.waypoints[0].x = start_id[0];
+        pkt.waypoints[0].y = start_id[1];
+        pkt.waypoints[0].z = start_id[2];
+        pkt.waypoints[1].x = end_id[0];
+        pkt.waypoints[1].y = end_id[1];
+        pkt.waypoints[1].z = end_id[2];
         pkt.task_source = (task_source == SHUTTLE_TASK_SOURCE_PES ||
                            task_source == SHUTTLE_TASK_SOURCE_SELF)
                               ? task_source
                               : SHUTTLE_TASK_SOURCE_NONE;
     } else {
         pkt.has_trajectory = 0u;
+        pkt.waypoint_count = 0u;
         pkt.task_source = SHUTTLE_TASK_SOURCE_NONE;
     }
 
@@ -213,7 +324,7 @@ void Fleet_Reporter_Publish(void)
     }
     pkt.is_charging = is_charging;
 
-    // 车辆状态（对齐 task.c Updata_To_Rcs_Data + 充电识别）
+    // 车辆状态（对齐 task.c Updata_To_Rcs_Data + 充电识别；多段换向间隙仍保持任务中）
     if (run_mode == 0u) {
         pkt.car_state = (err_total != 0u)
                             ? SHUTTLE_CAR_STATE_ERROR
@@ -221,6 +332,8 @@ void Fleet_Reporter_Publish(void)
     } else if (run_begin == order_stop) {
         if (err_total != 0u) {
             pkt.car_state = SHUTTLE_CAR_STATE_ERROR;
+        } else if (has_planned_path) {
+            pkt.car_state = SHUTTLE_CAR_STATE_BUSY;
         } else if (is_charging != 0u) {
             pkt.car_state = SHUTTLE_CAR_STATE_CHARGING;
         } else {
@@ -248,6 +361,7 @@ void Fleet_Reporter_Publish(void)
 
 void Fleet_Reporter_Close(void)
 {
+    Fleet_Reporter_ClearPlannedPath();
     if (g_fleet_udp_fd >= 0) {
         close(g_fleet_udp_fd);
         g_fleet_udp_fd = -1;

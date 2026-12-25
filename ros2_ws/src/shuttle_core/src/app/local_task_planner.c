@@ -33,6 +33,7 @@ extern int fsync(int fd);
 #include "position_data_store.h"
 #include "task_mode.h"
 #include "../common/csv_utils.h"
+#include "../common/fleet_state_reporter.h"
 #include "../common/log.h"
 #include "../common/time_utils.h"
 #include "../common/typestr.h"
@@ -1628,10 +1629,43 @@ static int LoadedSegmentIsClear(const LocalMovePoint* start, const LocalMovePoin
     return 1;
 }
 
+// 将单程规划出的压缩关键点（起点、转弯点、终点）同步到状态上报层，供 Web 绘制完整折线。
+static void PublishPlannedMovePath(const RecoveryPlanResult* plan)
+{
+    ShuttleLocalPathPoint points[SHUTTLE_LOCAL_STATE_MAX_WAYPOINTS];
+    size_t out_count = 0;
+    size_t i;
+
+    if (!plan || !plan->waypoints || plan->waypoint_count < 2)
+    {
+        Fleet_Reporter_ClearPlannedPath();
+        return;
+    }
+
+    for (i = 0; i < plan->waypoint_count; ++i)
+    {
+        const RecoveryPathPoint* wp = &plan->waypoints[i];
+        ShuttleLocalPathPoint pt;
+        if (wp->x <= 0 || wp->x > UCHAR_MAX ||
+            wp->y <= 0 || wp->y > UCHAR_MAX ||
+            wp->z <= 0 || wp->z > UCHAR_MAX)
+            continue;
+        pt.x = (uint8_t)wp->x;
+        pt.y = (uint8_t)wp->y;
+        pt.z = (uint8_t)wp->z;
+        if (out_count < SHUTTLE_LOCAL_STATE_MAX_WAYPOINTS)
+            points[out_count++] = pt;
+        else
+            points[SHUTTLE_LOCAL_STATE_MAX_WAYPOINTS - 1] = pt;
+    }
+
+    Fleet_Reporter_SetPlannedPath(points, out_count, SHUTTLE_TASK_SOURCE_SELF);
+}
+
 // 按压缩路径逐段下发MOVE。下发前核验车辆安全条件、载货状态、起点，
 // 载货时另核验整段沿途占用；下发后等待停车、成功和电机位置到达终点。
 // 仅转弯板终点校验新扫码。无移动段时直接返回SUCCESS。
-static LocalTaskExecResult ExecuteMovePlan(
+static LocalTaskExecResult ExecuteMovePlanBody(
     int step, const RecoveryPlanResult* plan, int hasrack,
     LocalTaskPoint* scan_expected)
 {
@@ -1765,6 +1799,22 @@ static LocalTaskExecResult ExecuteMovePlan(
             return LOCAL_TASK_EXEC_STOPPED;
     }
     return LOCAL_TASK_EXEC_SUCCESS;
+}
+
+// ExecuteMovePlan 外层包装：进入单程移动时上报完整折线，无论以何种结果退出都确保清理缓存。
+static LocalTaskExecResult ExecuteMovePlan(
+    int step, const RecoveryPlanResult* plan, int hasrack,
+    LocalTaskPoint* scan_expected)
+{
+    LocalTaskExecResult result;
+
+    if (!plan || plan->waypoint_count < 2)
+        return LOCAL_TASK_EXEC_SUCCESS;
+
+    PublishPlannedMovePath(plan);
+    result = ExecuteMovePlanBody(step, plan, hasrack, scan_expected);
+    Fleet_Reporter_ClearPlannedPath();
+    return result;
 }
 
 // 下发并等待一次取货或放货动作，确认完成返回1。
