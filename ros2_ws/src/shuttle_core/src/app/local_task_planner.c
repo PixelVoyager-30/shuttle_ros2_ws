@@ -607,8 +607,10 @@ static int ReadTaskList(const char* task_file, LocalTaskList* list,
                 goto invalid_group;
         }
         task->task_status = active_status;
-        // 未完成入/出库任务检查交接点策略与点位库 location=1 约束；MOV 空车移动不存货，不做储位限制。
-        if (!is_move && active_status != LOCAL_TASK_STATUS_COMPLETED)
+        // 未完成入/出库任务检查交接点策略与点位库 location=1 约束；MOV 与历史已完成/失败流水不做储位限制。
+        if (!is_move &&
+            active_status != LOCAL_TASK_STATUS_COMPLETED &&
+            active_status != LOCAL_TASK_STATUS_FAILED)
         {
             int loc = 1;
             if (!LocalStorage_CanDropByPolicy(task->task_id, task->dropoff.x,
@@ -807,10 +809,10 @@ static int AdvanceTaskPhase(const char* task_file, LocalTaskList* list,
 }
 
 // 当前阶段明确从空车开始，因此全部待执行任务initial_hasrack必须为0。
-// 重启时只接受“已完成任务在前、未完成任务在后”的列表；执行中或失败
-// 表示上次动作结果需要人工核对，程序不会自动重试。
-static int ValidateTaskQueue(const LocalTaskList* list, size_t* first_pending,
-                             char* error, size_t error_size)
+// 人工核对开关收敛在 sku_data.csv：task_data.csv 中的历史失败任务仅作审计流水，
+// 不阻塞新生成的任务；但当前目标任务本身为失败，或表内存在未收尾的执行中任务时仍拒绝执行。
+static int ValidateTaskQueue(const LocalTaskList* list, const char* parent_task_id,
+                             size_t* first_pending, char* error, size_t error_size)
 {
     size_t index;
     int pending_seen = 0;
@@ -835,13 +837,30 @@ static int ValidateTaskQueue(const LocalTaskList* list, size_t* first_pending,
                      task->task_id);
             return 0;
         }
-        if (task->task_status == LOCAL_TASK_STATUS_RUNNING ||
-            task->task_status == LOCAL_TASK_STATUS_FAILED)
+        if (task->task_status == LOCAL_TASK_STATUS_RUNNING)
         {
             snprintf(error, error_size,
-                     "任务%s状态为%s，需人工核对后改为未完成才能重新执行",
+                     "任务%s状态为%s，需人工核对后处理才能继续执行",
                      task->task_id, TaskStatusText(task->task_status));
             return 0;
+        }
+        if (task->task_status == LOCAL_TASK_STATUS_FAILED)
+        {
+            if (parent_task_id && strcmp(task->task_id, parent_task_id) == 0)
+            {
+                snprintf(error, error_size,
+                         "当前任务%s状态为失败，需人工核对并在SKU表重新下发",
+                         task->task_id);
+                return 0;
+            }
+            if (pending_seen)
+            {
+                snprintf(error, error_size,
+                         "历史失败任务%s位于未完成任务之后，队列顺序非法",
+                         task->task_id);
+                return 0;
+            }
+            continue;
         }
         if (task->task_status == LOCAL_TASK_STATUS_PENDING)
         {
@@ -2242,7 +2261,7 @@ int LocalTaskPlanner_RunTaskOnce(const char* task_file, const char* map_file,
         return -1;
     }
     LOG_INFO("[local_task] 任务列表读取完成: count=%lu", (unsigned long)task_list.count);
-    if (!ValidateTaskQueue(&task_list, &first_pending, error, sizeof(error)))
+    if (!ValidateTaskQueue(&task_list, parent_task_id, &first_pending, error, sizeof(error)))
     {
         LOG_ERROR("[local_task] 任务队列状态非法: %s", error);
         FreeTaskList(&task_list);
@@ -2275,6 +2294,7 @@ int LocalTaskPlanner_RunTaskOnce(const char* task_file, const char* map_file,
     // 这一步发生在任务状态改为执行中之前，避免旧码导致多走一个点位。
     const LocalTaskPoint* expected_handoff = NULL;
     if (first_pending > 0 &&
+        task_list.items[first_pending - 1].task_status == LOCAL_TASK_STATUS_COMPLETED &&
         strncmp(task_list.items[first_pending - 1].task_id, "IN", 2) == 0 &&
         strncmp(task_list.items[first_pending].task_id, "OUT", 3) == 0 &&
         strcmp(task_list.items[first_pending - 1].pallet_id,

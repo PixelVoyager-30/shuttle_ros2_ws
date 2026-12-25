@@ -181,4 +181,4 @@ sudo journalctl -u linux-shuttle-ros2 -f
   - **出库（`OUTxxxxxx`，4 阶段）**：将 `status=已存储` 行的 `target_point` 清空（出口交接点 `1/1/1` 需为空闲 `state=0`），完成后移除该行。
   - **无载货 AB 点移动（`MOVxxxxxx`，2 阶段空车移动）**：`current_segment` 填 `移动`，`status` 填 `0`，填写同层起点 A 与终点 B（允许转弯板、通道、交接点或货位；要求空车 `hasrack=0`，不取放货也不改地图占用，车已在 A 时自动跳过首段，完成后移除该行），示例：`M001,MOVE,1/1/1,移动,0,5/8/1,,`
 - **本地点位地图 (`runtime/position_data.csv`)**：模板位于 `ros2_ws/src/shuttle_core/config/position_data.csv`（标准 8 列：`xyz,distance_x,distance_y,state,junction,RSSI,pallet_id,location`，兼容旧 5/6/7 列输入），首次启动自动拷贝至 `runtime/position_data.csv`，热力图同步兼容 6/7/8 列。上车前请按现场实物核对 `runtime/position_data.csv` 中的 `state` 与 `pallet_id`。
-- **本地任务异常处理**：遇车辆故障、货位阻塞或转弯板扫码冲突时，本地任务立即将 `runtime/task_data.csv` 与 `runtime/sku_data.csv` 标为 `失败` 并停止后续队列，需人工清错与核对 CSV 后重新下发（已移除网页任务异常恢复功能）。
+- **本地任务异常处理**：遇车辆故障、急停、货位阻塞或转弯板扫码冲突时，本地任务立即将 `runtime/task_data.csv` 与 `runtime/sku_data.csv` 标为 `失败` 并暂停后续队列；人工清错、核对现场并删除或重置 `runtime/sku_data.csv` 中的失败行即可重新下发（`runtime/task_data.csv` 中的历史失败流水仅作留痕，不再阻塞新任务，无需手动清理）。

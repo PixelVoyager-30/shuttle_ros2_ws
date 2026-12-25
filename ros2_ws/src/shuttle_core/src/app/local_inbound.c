@@ -1300,13 +1300,46 @@ static int CompleteSku(const char* sku_file, const SkuRow* task_sku)
     return ReplaceLatestSkuRow(sku_file, task_sku, &completed, 0);
 }
 
-// 将任务执行失败的结果写入SKU；子任务状态由规划器维护。
-static int FailSku(const char* sku_file, const SkuRow* task_sku,
-                   const char* error_code)
+// 将任务表内尚未收敛的当前主任务（如规划器前置校验即失败退出时）同步标为失败，避免残留孤儿未完成行阻塞后续任务。
+static void MarkBusinessTaskFailedIfPending(const char* task_file,
+                                            const char* parent_task_id,
+                                            const char* error_code)
+{
+    BusinessTaskTable table;
+    size_t index;
+    int updated = 0;
+
+    if (!task_file || !*task_file || !parent_task_id || !*parent_task_id)
+        return;
+    if (!ReadBusinessTasks(task_file, &table))
+        return;
+    for (index = 0; index < table.count; ++index)
+    {
+        BusinessTaskRow* row = &table.rows[index];
+        if (strcmp(row->parent_task_id, parent_task_id) != 0)
+            continue;
+        if (strcmp(row->status, TASK_COMPLETED) == 0)
+            continue;
+        if (strcmp(row->status, TASK_FAILED) == 0)
+            return; // 已处于失败终态，无需重写
+        CopyText(row->status, sizeof(row->status), TASK_FAILED);
+        CopyText(row->error_code, sizeof(row->error_code),
+                 (error_code && *error_code) ? error_code : "EXEC_FAILED");
+        updated = 1;
+        break; // 仅标记首个未完成/执行中子任务，符合规划器子任务状态前缀约束
+    }
+    if (updated)
+        WriteBusinessTasks(task_file, &table);
+}
+
+// 将任务执行失败的结果写入SKU，并兜底同步收敛 task_data.csv 中对应主任务状态。
+static int FailSku(const char* sku_file, const char* task_file,
+                   const SkuRow* task_sku, const char* error_code)
 {
     SkuRow failed = *task_sku;  // 在副本上生成失败状态，原记录用于检查写回前托盘信息是否已变化。
     CopyText(failed.status, sizeof(failed.status), SKU_FAILED);
     CopyText(failed.error_code, sizeof(failed.error_code), error_code);
+    MarkBusinessTaskFailedIfPending(task_file, task_sku->task_id, error_code);
     return ReplaceLatestSkuRow(sku_file, task_sku, &failed, 0);
 }
 
@@ -1403,7 +1436,7 @@ int LocalInbound_RunPendingOnce(const char* sku_file,
         }
         if (strcmp(task_status, TASK_FAILED) == 0)
         {
-            FailSku(sku_file, sku, "EXEC_FAILED");
+            FailSku(sku_file, task_file, sku, "EXEC_FAILED");
             return -1;
         }
 
@@ -1435,7 +1468,7 @@ int LocalInbound_RunPendingOnce(const char* sku_file,
                      sku->pallet_id, sku->task_id);
             return 0;
         }
-        FailSku(sku_file, sku,
+        FailSku(sku_file, task_file, sku,
                 planner_result == 0 ? "TASK_NOT_COMPLETED" : "EXEC_FAILED");
         return -1;
     }
